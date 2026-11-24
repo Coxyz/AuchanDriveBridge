@@ -1,3 +1,14 @@
+# Session Auchan (cookies = accès à ton compte) : ne jamais versionner
+state/
+# Captures réseau : contiennent des données personnelles (commandes, adresse…)
+captures/
+
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# ---- Modèle Python de GitHub ----
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

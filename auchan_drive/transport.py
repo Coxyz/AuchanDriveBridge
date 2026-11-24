@@ -1,0 +1,277 @@
+"""Deux façons d'envoyer exactement les mêmes requêtes à auchan.fr.
+
+- HttpTransport : HTTP pur (httpx) avec les cookies exportés du navigateur. Léger,
+  sans navigateur : c'est la cible.
+- BrowserTransport : les mêmes requêtes exécutées par fetch() dans un vrai Chrome
+  (profil persistant). C'est le plan B si DataDome refuse le HTTP pur.
+
+Le client (client.py) ne sait pas lequel il utilise.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import random
+import re
+import sys
+import time
+import urllib.parse
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from . import config
+from .errors import DataDomeChallenge
+
+
+@dataclass
+class Response:
+    status: int
+    headers: dict[str, str]  # clés en minuscules
+    text: str
+    url: str
+    elapsed: float = 0.0
+
+    def json(self) -> Any:
+        return json.loads(self.text)
+
+
+class Pacer:
+    """Impose un délai aléatoire entre deux requêtes (rythme humain)."""
+
+    def __init__(self, min_delay: float = config.MIN_DELAY, max_delay: float = config.MAX_DELAY):
+        self.min_delay = min_delay
+        self.max_delay = max_delay
+        self._last = 0.0
+
+    def wait(self) -> None:
+        delay = random.uniform(self.min_delay, self.max_delay)
+        remaining = self._last + delay - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        self._last = time.monotonic()
+
+
+_CAPTCHA_URL_RE = re.compile(r"https://[a-z.-]*captcha-delivery\.com[^\"'\s<]*")
+
+
+def check_datadome(resp: Response) -> None:
+    """Lève DataDomeChallenge si la réponse est un blocage DataDome.
+
+    Attention : `x-datadome: protected` est présent sur TOUTES les réponses ; seul un
+    403/429 accompagné d'un lien captcha (ou de l'en-tête x-dd-b) est un blocage.
+    """
+    if resp.status not in (403, 429):
+        return
+    text = resp.text or ""
+    if "x-dd-b" not in resp.headers and "captcha-delivery" not in text and "datadome" not in text.lower():
+        return
+    url = None
+    try:
+        url = json.loads(text).get("url")
+    except (ValueError, AttributeError):
+        match = _CAPTCHA_URL_RE.search(text)
+        url = match.group(0) if match else None
+    raise DataDomeChallenge(resp.status, url)
+
+
+def _load_json(path) -> dict | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+class Transport(ABC):
+    name = "?"
+
+    def __init__(self, profile: config.Profile, verbose: bool = False):
+        self.profile = profile
+        self.verbose = verbose
+        self.pacer = Pacer()
+        self.request_count = 0
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: Any = None,
+        form: dict[str, Any] | None = None,
+        accept_json: bool = True,
+        follow_redirects: bool = False,
+    ) -> Response:
+        self.pacer.wait()
+        headers = {
+            "Accept": "application/json"
+            if accept_json
+            else "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+        if accept_json:
+            # Les appels AJAX du site envoient cet en-tête ; on fait pareil.
+            headers["X-Requested-With"] = "XMLHttpRequest"
+        body: str | None = None
+        if json_body is not None:
+            body = json.dumps(json_body, separators=(",", ":"))
+            headers["Content-Type"] = "application/json"
+        elif form is not None:
+            body = urllib.parse.urlencode(form)
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+
+        url = config.BASE_URL + path
+        if params:
+            clean = {k: v for k, v in params.items() if v is not None}
+            url = str(httpx.URL(url, params=clean))
+
+        started = time.monotonic()
+        resp = self._send(method, url, headers, body, follow_redirects)
+        resp.elapsed = time.monotonic() - started
+        self.request_count += 1
+        if self.verbose:
+            print(f"  [{self.name}] {method} {path} → {resp.status} ({resp.elapsed:.2f} s)", file=sys.stderr)
+        check_datadome(resp)
+        return resp
+
+    @abstractmethod
+    def _send(self, method: str, url: str, headers: dict[str, str], body: str | None, follow_redirects: bool) -> Response: ...
+
+    @abstractmethod
+    def get_cookie(self, name: str) -> str | None: ...
+
+    @abstractmethod
+    def set_cookie(self, name: str, value: str) -> None: ...
+
+    @abstractmethod
+    def save(self) -> None:
+        """Persiste les cookies (renouvelés par le serveur) dans state/."""
+
+    @abstractmethod
+    def close(self) -> None: ...
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class HttpTransport(Transport):
+    """HTTP pur avec les cookies du navigateur (fichier storage_state de Playwright)."""
+
+    name = "http"
+
+    def __init__(self, profile: config.Profile, verbose: bool = False):
+        super().__init__(profile, verbose)
+        meta = _load_json(profile.meta_file) or {}
+        self.client = httpx.Client(
+            headers={
+                # Même User-Agent que le Chrome qui a fait le login (enregistré par `auchan login`).
+                "User-Agent": meta.get("userAgent", config.DEFAULT_UA),
+                "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.5",
+            },
+            timeout=20.0,
+        )
+        state = _load_json(profile.storage_file) or {}
+        for c in state.get("cookies", []):
+            self.client.cookies.set(c["name"], c["value"], domain=c["domain"], path=c.get("path", "/"))
+
+    def _send(self, method, url, headers, body, follow_redirects):
+        r = self.client.request(method, url, headers=headers, content=body, follow_redirects=follow_redirects)
+        return Response(r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.text, str(r.url))
+
+    def get_cookie(self, name: str) -> str | None:
+        for c in self.client.cookies.jar:
+            if c.name == name and c.domain.lstrip(".").endswith("auchan.fr"):
+                return c.value
+        return None
+
+    def set_cookie(self, name: str, value: str) -> None:
+        self.client.cookies.set(name, value, domain=".auchan.fr", path="/")
+
+    def save(self) -> None:
+        state = _load_json(self.profile.storage_file) or {"cookies": [], "origins": []}
+        state["cookies"] = [
+            {
+                "name": c.name,
+                "value": c.value,
+                "domain": c.domain,
+                "path": c.path,
+                "expires": float(c.expires) if c.expires else -1,
+                "httpOnly": bool(c.has_nonstandard_attr("HttpOnly") or c.has_nonstandard_attr("httponly")),
+                "secure": bool(c.secure),
+                "sameSite": "Lax",
+            }
+            for c in self.client.cookies.jar
+        ]
+        config.write_private(self.profile.storage_file, json.dumps(state, indent=1))
+
+    def close(self) -> None:
+        try:
+            self.save()
+        finally:
+            self.client.close()
+
+
+_FETCH_JS = """async ({method, url, headers, body}) => {
+  const r = await fetch(url, {method, headers, body: body ?? undefined, credentials: 'include', redirect: 'follow'});
+  const h = {};
+  r.headers.forEach((v, k) => { h[k] = v; });
+  return {status: r.status, headers: h, text: await r.text(), url: r.url};
+}"""
+
+
+class BrowserTransport(Transport):
+    """Les mêmes requêtes, exécutées par fetch() dans le vrai Chrome du profil."""
+
+    name = "browser"
+
+    def __init__(self, profile: config.Profile, verbose: bool = False, headless: bool = False):
+        super().__init__(profile, verbose)
+        from .browser import open_context
+
+        self._pw, self.context = open_context(profile, headless=headless)
+        self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+        self.page.goto(config.BASE_URL + "/", wait_until="domcontentloaded")
+
+    def _send(self, method, url, headers, body, follow_redirects):
+        d = self.page.evaluate(_FETCH_JS, {"method": method, "url": url, "headers": headers, "body": body})
+        return Response(d["status"], d["headers"], d["text"], d["url"])
+
+    def get_cookie(self, name: str) -> str | None:
+        for c in self.context.cookies(config.BASE_URL):
+            if c["name"] == name:
+                return c["value"]
+        return None
+
+    def set_cookie(self, name: str, value: str) -> None:
+        # Sans date d'expiration, Chrome le traiterait comme un cookie de session (perdu au redémarrage).
+        expires = time.time() + 365 * 86400
+        self.context.add_cookies(
+            [{"name": name, "value": value, "domain": ".auchan.fr", "path": "/", "expires": expires}]
+        )
+
+    def save(self) -> None:
+        # Le navigateur fait foi : on rafraîchit le fichier utilisé par le transport HTTP.
+        config.ensure_private_dir(self.profile.storage_file.parent)
+        self.context.storage_state(path=str(self.profile.storage_file))
+        os.chmod(self.profile.storage_file, 0o600)
+
+    def close(self) -> None:
+        try:
+            self.save()
+        finally:
+            try:
+                self.context.close()
+            finally:
+                self._pw.stop()
+
+
+def make_transport(kind: str, profile: config.Profile, verbose: bool = False) -> Transport:
+    if kind == "browser":
+        return BrowserTransport(profile, verbose=verbose)
+    return HttpTransport(profile, verbose=verbose)
