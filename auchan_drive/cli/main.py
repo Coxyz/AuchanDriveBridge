@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     cart.add_smoke(sub)
     tools.add_capture(sub)
     tools.add_routes(sub)
+    account.add_slots(sub)
     return parser
 
 

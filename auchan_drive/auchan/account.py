@@ -4,6 +4,7 @@
   POST /journey/update                  choisir un drive (formulaire)
   GET  /client/accueil/loyalty-infos    cagnotte Waaoh! (fragment crest)
   GET  /fidelite/accueil                bons et défis (page)
+  GET  /fragment/slot                   prochain créneau « Dès … » (fragment crest, lecture seule)
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ from __future__ import annotations
 from typing import Any
 
 from ..domain.errors import ApiError, SchemaChanged
-from ..domain.models import Loyalty, StoreContext
-from .parsing import parse_loyalty, parse_store
+from ..domain.models import Loyalty, NextSlot, StoreContext
+from .parsing import parse_loyalty, parse_next_slot, parse_store
 from .session import SessionApi
 from .transport import Transport, get_page, read_json
 
@@ -73,6 +74,16 @@ class AccountApi:
             else:
                 parts.append(active["type"])
         return ",".join(sorted(parts))
+
+    # ---------- créneau ----------
+
+    def next_slot(self) -> NextSlot | None:
+        """Prochain créneau annoncé (« Dès … »), lecture seule : ne réserve rien, ne crée aucun brouillon."""
+        path = "/fragment/slot"
+        resp = self.t.request("GET", path, params={"displayMode": "JOURNEY_BUTTON"}, crest="slot-renderer")
+        if resp.status >= 400:
+            raise ApiError(resp.status, path, resp.text)
+        return parse_next_slot(resp.text)
 
     # ---------- fidélité ----------
 

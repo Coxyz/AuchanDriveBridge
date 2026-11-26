@@ -32,6 +32,17 @@ def cmd_set_store(client: AuchanClient, args) -> int:
     return 0
 
 
+def cmd_slots(client: AuchanClient, args) -> int:
+    slot = client.account.next_slot()
+    print(f"Prochain créneau : {slot.text}" if slot else "Aucun créneau annoncé")
+    return 0
+
+
+def add_slots(sub) -> None:
+    p = sub.add_parser("slots", help="prochain créneau de retrait annoncé (lecture seule)")
+    p.set_defaults(handler=cmd_slots)
+
+
 def add_loyalty(sub) -> None:
     p = sub.add_parser("loyalty", help="cagnotte Waaoh!, bons à activer, défis")
     p.add_argument("--json", action="store_true")

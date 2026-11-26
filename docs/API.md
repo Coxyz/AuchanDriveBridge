@@ -291,7 +291,7 @@ Jetons et clés étaient masqués dans les fichiers de capture. Rien de personne
 
 | Besoin | Route | Effet de bord | Notes |
 |---|---|---|---|
-| **Prochain créneau** | `GET /fragment/slot?displayMode=JOURNEY_BUTTON&loading=false` | aucun | Fragment HTML (en-têtes crest), contient « Dès <jour> <heure> ». Idéal pour Home Assistant. |
+| **Prochain créneau** | `GET /fragment/slot?displayMode=JOURNEY_BUTTON&loading=false` | aucun | Fragment HTML (en-têtes crest), contient « Dès <jour> <heure> ». Idéal pour Home Assistant. ✅ codé (lecture seule) : `AccountApi.next_slot()`, `auchan slots` ; crest `slot-renderer`, seul `displayMode=JOURNEY_BUTTON` est envoyé ; le texte est lu dans `.slot-selector__status`. |
 | Liste des créneaux | `GET /slot/days/21?displayMode&orderUuid&consignmentId` | aucun, mais exige un **brouillon** | HTML ; `orderUuid` et `consignmentId` viennent du brouillon de commande. |
 | Réservations en cours | `GET api…/checkout/v1/slots/reservations` | aucun | Liste (vide sans réservation). |
 | Réserver | `PUT api…/checkout/v1/orders/{orderId}/delivery/{consignmentId}/slots/reservation` | **réserve** | Vu dans le JS, **volontairement non testé**. |

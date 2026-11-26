@@ -10,6 +10,7 @@ from .images import image_url, media_ids
 from .loyalty import parse_loyalty
 from .product import parse_product
 from .search import parse_search
+from .slot import parse_next_slot
 from .store import parse_store
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "parse_cart",
     "parse_favorites_page",
     "parse_loyalty",
+    "parse_next_slot",
     "parse_product",
     "parse_search",
     "parse_store",

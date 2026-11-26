@@ -5,6 +5,7 @@ from auchan_drive.cli.main import build_parser
 COMMANDES = [
     "login", "import-chrome", "status", "refresh", "search", "product", "favorites",
     "loyalty", "cart", "set", "set-store", "smoke", "capture", "routes",
+    "slots",
 ]
 
 
