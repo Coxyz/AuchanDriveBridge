@@ -71,6 +71,10 @@ MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_1]
 SCHEMA_VERSION = 1
 
 
+class DatabaseTooNew(RuntimeError):
+    """La base a été créée par une version plus récente du programme : on refuse d'y toucher."""
+
+
 class Database:
     """Une connexion unique, partagée entre threads, sérialisée par un verrou.
 
@@ -91,14 +95,24 @@ class Database:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA busy_timeout=5000")
-        self._migrate()
+        try:
+            # busy_timeout d'abord : le passage en WAL prend lui-même un verrou sur la base.
+            self._conn.execute("PRAGMA busy_timeout=5000")
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._migrate()
+        except BaseException:
+            self._conn.close()
+            raise
         self._secure_side_files()
 
     def _migrate(self) -> None:
         with self.transaction() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise DatabaseTooNew(
+                    f"{self.path} : schéma en version {version}, plus récente que celle de ce programme "
+                    f"({SCHEMA_VERSION}). Mets à jour AuchanDriveBridge plutôt que d'utiliser cette base."
+                )
             for numero in range(version, SCHEMA_VERSION):
                 MIGRATIONS[numero](conn)
                 conn.execute(f"PRAGMA user_version = {numero + 1}")
@@ -118,8 +132,17 @@ class Database:
             except BaseException:
                 self._conn.execute("ROLLBACK")
                 raise
-            else:
+            try:
                 self._conn.execute("COMMIT")
+            except BaseException:
+                # COMMIT raté (disque plein, base occupée…) : on annule pour laisser la connexion
+                # utilisable, sinon le prochain BEGIN échouerait (« transaction within a transaction »).
+                if self._conn.in_transaction:
+                    try:
+                        self._conn.execute("ROLLBACK")
+                    except sqlite3.Error:
+                        pass
+                raise
 
     def close(self) -> None:
         with self._lock:

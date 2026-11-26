@@ -147,7 +147,9 @@ class JobRepo:
     def purge(self, older_than_days: int = 7) -> int:
         """Supprime les tâches terminales (done, needs_choice, failed) plus vieilles que le seuil.
 
-        Supprime aussi les clés d'idempotence plus vieilles que le seuil et celles des tâches purgées.
+        Supprime aussi les clés d'idempotence de ces tâches, et les clés orphelines (sans tâche) plus
+        vieilles que le seuil. La clé d'une tâche encore en cours (queued, running, waiting_human,
+        blocked) est gardée quel que soit son âge : rejouer la requête ne doit pas créer de doublon.
         Renvoie le nombre de tâches supprimées.
         """
         cutoff = iso(self._now() - timedelta(days=older_than_days))
@@ -155,9 +157,10 @@ class JobRepo:
         terminal = [s.value for s in TERMINAL_STATUSES]
         with self._db.transaction() as conn:
             conn.execute(
-                f"DELETE FROM idempotency WHERE created_at < ? OR job_id IN "
-                f"(SELECT id FROM jobs WHERE status IN ({marks}) AND updated_at < ?)",
-                (cutoff, *terminal, cutoff),
+                f"DELETE FROM idempotency WHERE job_id IN "
+                f"(SELECT id FROM jobs WHERE status IN ({marks}) AND updated_at < ?) "
+                f"OR (created_at < ? AND job_id NOT IN (SELECT id FROM jobs))",
+                (*terminal, cutoff, cutoff),
             )
             cur = conn.execute(f"DELETE FROM jobs WHERE status IN ({marks}) AND updated_at < ?", (*terminal, cutoff))
         return cur.rowcount

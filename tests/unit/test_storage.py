@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import stat
 import threading
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,7 @@ from auchan_drive.config import Profile
 from auchan_drive.domain.errors import AuchanError, IdempotencyConflict
 from auchan_drive.domain.sync import Mapping
 from auchan_drive.storage import db as db_module
-from auchan_drive.storage.db import SCHEMA_VERSION, Database
+from auchan_drive.storage.db import SCHEMA_VERSION, Database, DatabaseTooNew
 from auchan_drive.storage.jobs import JobRepo, JobStatus
 from auchan_drive.storage.mappings import MappingRepo
 from auchan_drive.storage.state import StateRepo
@@ -97,6 +98,61 @@ def test_transaction_rollback_si_exception(db):
             conn.execute("INSERT INTO gateway_state(key, value, updated_at) VALUES ('k', 'v', 't')")
             raise RuntimeError("boum")
     assert StateRepo(db).get("k") is None
+
+
+class _ConnexionPiegee:
+    """Enveloppe une connexion sqlite3 : COMMIT échoue (une fois), le reste passe."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self.echecs = 1
+
+    def execute(self, sql, *args):
+        if sql == "COMMIT" and self.echecs:
+            self.echecs -= 1
+            raise sqlite3.OperationalError("disque plein (simulé)")
+        return self._conn.execute(sql, *args)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def test_commit_en_echec_annule_la_transaction(db):
+    piege = _ConnexionPiegee(db._conn)
+    db._conn = piege
+    with pytest.raises(sqlite3.OperationalError):
+        with db.transaction() as conn:
+            conn.execute("INSERT INTO gateway_state(key, value, updated_at) VALUES ('k', 'v', 't')")
+    assert piege.in_transaction is False
+    # La connexion reste utilisable : pas de « cannot start a transaction within a transaction ».
+    StateRepo(db).set("autre", "1")
+    assert StateRepo(db).get("k") is None
+    assert StateRepo(db).get("autre") == "1"
+
+
+def test_busy_timeout_avant_le_wal(tmp_path, monkeypatch):
+    ordre = []
+    vrai_connect = sqlite3.connect
+
+    class Espion(_ConnexionPiegee):
+        def execute(self, sql, *args):
+            ordre.append(sql)
+            return self._conn.execute(sql, *args)
+
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: Espion(vrai_connect(*a, **kw)))
+    Database(tmp_path / "o.db").close()
+    pragmas = [s for s in ordre if s.startswith("PRAGMA busy_timeout") or s.startswith("PRAGMA journal_mode")]
+    assert pragmas[0].startswith("PRAGMA busy_timeout")
+
+
+def test_refuse_une_base_plus_recente(tmp_path):
+    chemin = tmp_path / "futur.db"
+    Database(chemin).close()
+    conn = sqlite3.connect(chemin)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    conn.close()
+    with pytest.raises(DatabaseTooNew, match="plus récente"):
+        Database(chemin)
 
 
 def test_acces_depuis_plusieurs_threads(db):
@@ -261,14 +317,61 @@ def test_purge_seulement_les_taches_terminees_de_plus_de_7_jours(db):
     assert cree is False
 
 
-def test_purge_supprime_les_vieilles_cles(db):
+def test_purge_garde_les_cles_des_taches_en_cours(db):
+    """Une clé ne vit pas moins longtemps que sa tâche : rejouer la requête ne crée pas de doublon."""
     h = Horloge()
     repo = JobRepo(db, now=h)
-    vieille, _ = repo.create("k", {"n": 1}, idempotency_key="vieille")  # reste queued
-    h.avance(days=8)
+    en_cours = {}
+    for statut in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.WAITING_HUMAN, JobStatus.BLOCKED):
+        job, _ = repo.create("k", {"s": statut.value}, idempotency_key=f"cle-{statut.value}")
+        repo.set_status(job.id, statut)
+        en_cours[statut] = job.id
+    h.avance(days=30)
     assert repo.purge() == 0
-    nouvelle, cree = repo.create("k", {"n": 1}, idempotency_key="vieille")
-    assert cree is True and nouvelle.id != vieille.id
+    for statut, job_id in en_cours.items():
+        meme, cree = repo.create("k", {"s": statut.value}, idempotency_key=f"cle-{statut.value}")
+        assert cree is False and meme.id == job_id
+
+
+def test_purge_supprime_les_cles_orphelines(db):
+    h = Horloge()
+    repo = JobRepo(db, now=h)
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO idempotency (key, request_hash, job_id, created_at) VALUES ('orpheline', 'h', 'absent', ?)",
+            ("2026-10-01T00:00:00+00:00",),
+        )
+    repo.purge()
+    with db.transaction() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM idempotency").fetchone()[0] == 0
+
+
+def test_create_concurrent_meme_cle_une_seule_tache(tmp_path):
+    database = Database(tmp_path / "c.db")
+    try:
+        repo = JobRepo(database)
+        depart = threading.Barrier(8)
+        resultats, erreurs = [], []
+
+        def cree():
+            try:
+                depart.wait()
+                resultats.append(repo.create("sync", {"items": [1]}, idempotency_key="K"))
+            except Exception as e:  # pragma: no cover
+                erreurs.append(e)
+
+        threads = [threading.Thread(target=cree) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert erreurs == []
+        assert len({job.id for job, _ in resultats}) == 1
+        assert sum(1 for _, cree_ in resultats if cree_) == 1
+        with database.transaction() as conn:
+            assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 1
+    finally:
+        database.close()
 
 
 def test_purge_seuil_personnalise(db):
