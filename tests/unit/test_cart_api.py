@@ -83,21 +83,39 @@ def test_get_garde_la_reponse_brute(tmp_path, mock_site, load_fixture):
 # ApiError (que la synchro classerait en `unavailable`, article par article).
 
 
-@pytest.mark.parametrize(
-    "reponse",
-    [
-        httpx.Response(401, json={"message": "Unauthorized"}),
-        httpx.Response(403, json={"message": "Forbidden"}),
-        httpx.Response(403, text="Forbidden"),
-    ],
-    ids=["401", "403-json", "403-texte"],
-)
-def test_update_session_expiree_not_authenticated(tmp_path, mock_site, load_fixture, reponse):
+def test_update_401_not_authenticated(tmp_path, mock_site, load_fixture):
     panier = parse_cart(json.loads(load_fixture("cart.json")))
-    mock_site.post("/cart/update").mock(return_value=reponse)
+    mock_site.post("/cart/update").respond(401, json={"message": "Unauthorized"})
     client = make_http_client(tmp_path)
     with pytest.raises(NotAuthenticated):
         client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+
+
+@pytest.mark.parametrize(
+    "reponse",
+    [httpx.Response(403, json={"message": "Forbidden"}), httpx.Response(403, text="Forbidden")],
+    ids=["403-json", "403-texte"],
+)
+def test_update_403_sans_code_session_invalide_not_authenticated(tmp_path, mock_site, load_fixture, reponse):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").mock(return_value=reponse)
+    info = mock_site.get("/auth/user-info").respond(200, json={"authenticated": False})
+    client = make_http_client(tmp_path)
+    with pytest.raises(NotAuthenticated):
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+    assert info.call_count == 1
+
+
+def test_update_403_sans_code_session_valide_api_error(tmp_path, mock_site, load_fixture):
+    """403 durable qui ne vient pas de la session (CSRF, panier verrouillé…) : ApiError, pas d'attente humaine."""
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").respond(403, text="Forbidden")
+    info = mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
+    client = make_http_client(tmp_path)
+    with pytest.raises(ApiError) as exc:
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+    assert exc.value.status == 403 and exc.value.code is None
+    assert info.call_count == 1  # une seule requête de plus
 
 
 def test_update_403_avec_code_auchan_reste_api_error(tmp_path, mock_site, load_fixture):

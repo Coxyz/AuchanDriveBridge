@@ -74,11 +74,16 @@ class CartApi:
             "mbaAvailabilityNeeded": self.t.get_cookie("lark-reservation") is None,
         }
         resp = self.t.request("POST", "/cart/update", json_body=body)  # DataDome déjà écarté ici
-        if resp.status == 403 and ApiError(resp.status, "/cart/update", resp.text).code is None:
-            # 403 sans code métier Auchan sur une écriture = session refusée (expirée en cours de
-            # tâche). NotAuthenticated, pas ApiError : la passerelle garde la tâche en attente d'un
-            # humain au lieu de marquer chaque article `unavailable` (voir services/cart.py).
-            raise NotAuthenticated("/cart/update : écriture refusée (HTTP 403), session probablement expirée")
+        if resp.status == 403:
+            error = ApiError(resp.status, "/cart/update", resp.text)
+            if error.code is None:
+                # 403 sans code métier : session expirée en cours de tâche, ou refus durable qui ne
+                # vient pas d'elle (CSRF, consentement, panier verrouillé…). Une requête de plus,
+                # dans ce seul cas, pour trancher : session invalide → NotAuthenticated (la passerelle
+                # attend un humain) ; valide → ApiError (la synchro classe l'article `http_403`).
+                if not self.session.user_info().get("authenticated"):
+                    raise NotAuthenticated("/cart/update : écriture refusée (HTTP 403), session expirée")
+            raise error
         raw = read_json(resp, "/cart/update")  # 401 → NotAuthenticated
         self.last_raw = raw
         return parse_cart(raw)

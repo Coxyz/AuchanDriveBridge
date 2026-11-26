@@ -12,6 +12,7 @@ BrowserTransport, à sa création : ce module s'importe sans l'extra `desktop`.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import re
@@ -26,7 +27,9 @@ from typing import Any
 import httpx
 
 from .. import config
-from ..domain.errors import ApiError, DataDomeChallenge, NotAuthenticated, SchemaChanged
+from ..domain.errors import ApiError, DataDomeChallenge, NetworkError, NotAuthenticated, SchemaChanged
+
+log = logging.getLogger("auchan_drive.transport")
 
 
 @dataclass
@@ -160,7 +163,11 @@ class Transport(ABC):
             url = str(httpx.URL(url, params=clean))
 
         started = time.monotonic()
-        resp = self._send(method, url, headers, body, follow_redirects)
+        try:
+            resp = self._send(method, url, headers, body, follow_redirects)
+        except httpx.TransportError as exc:
+            # DNS, connexion, délai dépassé… : passager, distinct d'une réponse d'Auchan.
+            raise NetworkError(f"{method} {path} : réseau indisponible ({type(exc).__name__})") from exc
         resp.elapsed = time.monotonic() - started
         self.request_count += 1
         if self.verbose:
@@ -225,6 +232,9 @@ class HttpTransport(Transport):
     def _load_cookies(self) -> None:
         mtime = self._file_mtime()
         state = _load_json(self.profile.storage_file) or {}
+        self._apply_cookies(state, mtime)
+
+    def _apply_cookies(self, state: dict, mtime: int | None) -> None:
         self.client.cookies.jar.clear()
         for c in state.get("cookies", []):
             self.client.cookies.jar.set_cookie(_to_cookiejar(c))
@@ -240,7 +250,17 @@ class HttpTransport(Transport):
         mtime = self._file_mtime()
         if mtime is None or mtime == self._loaded_mtime:
             return False
-        self._load_cookies()
+        try:
+            state = _load_json(self.profile.storage_file) or {}
+            if not isinstance(state, dict) or not isinstance(state.get("cookies", []), list):
+                raise ValueError("structure inattendue")
+        except (ValueError, OSError) as exc:
+            # Fichier illisible (écriture à moitié faite par un autre outil…) : on garde la session
+            # en mémoire et on note cette date comme vue ; le prochain changement sera relu.
+            log.warning("fichier de cookies illisible, ignoré (%s)", type(exc).__name__)
+            self._loaded_mtime = mtime
+            return False
+        self._apply_cookies(state, mtime)
         return True
 
     def _send(self, method, url, headers, body, follow_redirects):
@@ -261,7 +281,13 @@ class HttpTransport(Transport):
         alors il fait foi, on le relit au lieu de l'écraser."""
         if self.reload_if_changed():
             return
-        state = _load_json(self.profile.storage_file) or {"cookies": [], "origins": []}
+        try:
+            state = _load_json(self.profile.storage_file) or {}
+        except ValueError:
+            state = {}  # fichier illisible : on le remplace par notre copie, valide
+        if not isinstance(state, dict):
+            state = {}
+        state.setdefault("origins", [])
         state["cookies"] = [
             {
                 "name": c.name,
@@ -275,8 +301,8 @@ class HttpTransport(Transport):
             }
             for c in self.client.cookies.jar
         ]
-        config.write_private(self.profile.storage_file, json.dumps(state, indent=1))
-        self._loaded_mtime = self._file_mtime()  # notre écriture n'est pas un changement venu d'ailleurs
+        # Date prise sur notre propre fichier : notre écriture n'est pas un changement venu d'ailleurs.
+        self._loaded_mtime = config.write_private(self.profile.storage_file, json.dumps(state, indent=1))
 
     def close(self) -> None:
         try:

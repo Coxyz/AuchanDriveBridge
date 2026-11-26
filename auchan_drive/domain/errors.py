@@ -25,6 +25,10 @@ class NotAuthenticated(AuchanError):
     """La session n'est pas (ou plus) connectée."""
 
 
+class NetworkError(AuchanError):
+    """Auchan injoignable (DNS, connexion, délai dépassé) : passager, à réessayer plus tard."""
+
+
 class NeedsHuman(AuchanError):
     """Une action humaine est nécessaire (connexion, code e-mail, challenge)."""
 

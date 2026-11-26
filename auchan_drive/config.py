@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,11 +64,26 @@ def ensure_private_dir(path: Path) -> None:
     os.chmod(path, 0o700)
 
 
-def write_private(path: Path, text: str) -> None:
-    """Écrit un fichier lisible par toi seul (0600), de façon atomique."""
+def write_private(path: Path, text: str) -> int:
+    """Écrit un fichier lisible par toi seul (0600), de façon atomique, même entre processus.
+
+    Temporaire unique dans le même dossier (`mkstemp`, déjà en 0600), `fsync`, puis `os.replace`.
+    Renvoie la date de modification (ns) du fichier écrit, lue sur le temporaire juste avant le
+    rename (qui la conserve) : aucune écriture d'un autre processus ne peut s'intercaler.
+    """
     ensure_private_dir(path.parent)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+            mtime = os.fstat(f.fileno()).st_mtime_ns
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+    return mtime
