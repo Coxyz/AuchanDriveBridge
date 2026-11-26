@@ -81,5 +81,9 @@ class SchemaChanged(AuchanError):
     """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé."""
 
 
+class IdempotencyConflict(AuchanError):
+    """Une même `Idempotency-Key` est réutilisée avec une requête différente."""
+
+
 class LimitExceeded(AuchanError):
     """Une quantité ou un montant dépasse un plafond de sécurité."""

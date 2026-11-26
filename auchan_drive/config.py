@@ -49,6 +49,11 @@ class Profile:
         return self._dir / f"{self.name}.browser.json"
 
     @property
+    def db_file(self) -> Path:
+        """Base SQLite de l'API (correspondances, tâches, état de la passerelle)."""
+        return self._dir / f"{self.name}.db"
+
+    @property
     def chrome_dir(self) -> Path:
         return self._dir / f"{self.name}.chrome-profile"
 
