@@ -5,7 +5,7 @@ import json
 import pytest
 
 from auchan_drive import config
-from auchan_drive.cli import main
+from auchan_drive.cli.main import main
 from tests.fakes import CAPTCHA_URL, json_response
 
 CART_ATTENDU = (

@@ -1,0 +1,105 @@
+"""Outils Mac, sans client Auchan : login, import-chrome, capture, routes.
+
+Leurs handlers reçoivent `(profile, args)` (marqués `standalone=True`) et importent `desktop` à la demande.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ... import config
+from ...auchan.client import AuchanClient
+from ...auchan.transport import make_transport
+from ...domain.errors import NotAuthenticated
+
+
+def cmd_login(profile: config.Profile, args) -> int:
+    from ...desktop.browser import login
+
+    login(profile)
+    return 0
+
+
+def cmd_import_chrome(profile: config.Profile, args) -> int:
+    from ...desktop.chrome_import import import_session, preview
+
+    selected, profiles, names = preview(args.chrome_profile)
+    if len(profiles) > 1:
+        print("Profils Chrome avec une session auchan.fr :")
+        for p in profiles:
+            print(f"  {'→' if p is selected or p.directory == selected.directory else ' '} {p.name} ({p.directory})")
+    print(f"Profil Chrome : {selected.name} ({selected.directory})")
+    print(f"Cookies à importer ({len(names)}) : {', '.join(names)}")
+    if args.dry_run:
+        print("\n(--dry-run : rien n'a été lu dans le trousseau ni écrit.)")
+        return 0
+    print("\nmacOS va demander l'accès à « Chrome Safe Storage » : clique sur « Autoriser ».")
+    result = import_session(profile, args.chrome_profile)
+    print(f"Cookies Keycloak importés dans {profile.storage_file} (droits 600).")
+    if not result.remember_me:
+        print(
+            "⚠ Pas de cookie KEYCLOAK_REMEMBER_ME : la session ne se renouvellera peut-être pas seule.\n"
+            "  Pour une session durable, déconnecte-toi puis reconnecte-toi dans Chrome en cochant\n"
+            "  « Se souvenir de moi », et relance cette commande."
+        )
+    # Le POC se crée sa propre session www (SSO silencieux), indépendante de celle de ton Chrome.
+    with make_transport("http", profile, verbose=args.verbose) as transport:
+        client = AuchanClient(transport)
+        if not client.session.refresh() or not client.session.user_info().get("authenticated"):
+            raise NotAuthenticated("le SSO silencieux a refusé les cookies importés : reconnecte-toi dans Chrome")
+    print("Session du POC créée (indépendante de ton Chrome). Ensuite : uv run auchan status")
+    return 0
+
+
+def cmd_capture(profile: config.Profile, args) -> int:
+    from ...desktop.browser import capture
+    from ...desktop.routes import load, summarize, to_markdown
+
+    out = capture(profile, args.out)
+    print(to_markdown(summarize(load([out]))))
+    return 0
+
+
+def cmd_routes(profile: config.Profile, args) -> int:
+    from ...desktop.routes import load, summarize, to_markdown
+
+    md = to_markdown(summarize(load(args.files)))
+    if args.out:
+        args.out.write_text(md, encoding="utf-8")
+        print(f"Catalogue écrit dans {args.out}")
+    else:
+        print(md)
+    return 0
+
+
+def add_login(sub) -> None:
+    sub.add_parser(
+        "login", help="ouvre Chrome : connexion manuelle + choix du drive, puis exporte la session"
+    ).set_defaults(handler=cmd_login, standalone=True)
+
+
+def add_import_chrome(sub) -> None:
+    p = sub.add_parser("import-chrome", help="réutilise la session auchan.fr de ton Chrome habituel (macOS)")
+    p.add_argument("--chrome-profile", help="profil Chrome (dossier ou nom affiché) ; défaut : le plus récent")
+    p.add_argument("--dry-run", action="store_true", help="montre ce qui serait importé, sans trousseau")
+    p.set_defaults(handler=cmd_import_chrome, standalone=True)
+
+
+def add_capture(sub) -> None:
+    p = sub.add_parser("capture", help="enregistre les routes pendant que tu navigues dans Chrome")
+    p.add_argument("--out", type=Path)
+    p.set_defaults(handler=cmd_capture, standalone=True)
+
+
+def add_routes(sub) -> None:
+    p = sub.add_parser("routes", help="résume des captures en catalogue de routes (Markdown)")
+    p.add_argument("files", nargs="+", type=Path)
+    p.add_argument("--out", type=Path)
+    p.set_defaults(handler=cmd_routes, standalone=True)
+
+
+def register(sub) -> None:
+    add_login(sub)
+    add_import_chrome(sub)
+    add_capture(sub)
+    add_routes(sub)

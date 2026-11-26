@@ -27,7 +27,7 @@ dev = [
 ]
 
 [project.scripts]
-auchan = "auchan_drive.cli:main"
+auchan = "auchan_drive.cli.main:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -48,7 +48,7 @@ select = ["E", "F", "I", "UP", "B"]
 "auchan_drive/auchan/account.py" = ["E501"]  # 1 ligne
 "auchan_drive/auchan/parsing/product.py" = ["E501"]  # 1 ligne
 "auchan_drive/auchan/transport.py" = ["E501"]  # 1 ligne
-"auchan_drive/cli.py" = ["E501"]  # 8 lignes
+"auchan_drive/cli/**" = ["E501"]  # 8 lignes
 "auchan_drive/desktop/browser.py" = ["E501"]  # 6 lignes
 "auchan_drive/desktop/routes.py" = ["E501"]  # 1 ligne
 
