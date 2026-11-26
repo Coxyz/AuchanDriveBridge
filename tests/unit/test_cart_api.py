@@ -54,6 +54,15 @@ def test_update_envoie_plusieurs_items(tmp_path, mock_site, load_fixture):
     assert client.cart.last_raw == json.loads(load_fixture("cart.json"))
 
 
+def test_update_sans_item_n_envoie_rien(tmp_path, mock_site, load_fixture):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    client = make_http_client(tmp_path)
+
+    assert client.cart.update(panier, [], SELLER_ID) is panier
+    assert mock_site.calls.call_count == 0
+    assert client.transport.request_count == 0
+
+
 def test_get_garde_la_reponse_brute(tmp_path, mock_site, load_fixture):
     mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
     mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))

@@ -16,6 +16,9 @@ CAPTURE_DIR = Path(os.environ.get("AUCHAN_CAPTURE_DIR", PROJECT_DIR / "captures"
 MIN_DELAY = float(os.environ.get("AUCHAN_MIN_DELAY", "0.8"))
 MAX_DELAY = float(os.environ.get("AUCHAN_MAX_DELAY", "1.5"))
 
+# Auchan accepte plusieurs articles dans un seul POST /cart/update (vérifié le 26/11/2026, docs/API.md §4.4).
+CART_BATCH_UPDATE = True
+
 # User-Agent utilisé tant qu'aucun login n'a enregistré celui du vrai Chrome.
 DEFAULT_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

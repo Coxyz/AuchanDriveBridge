@@ -63,7 +63,15 @@ class SyncPlan:
     items: list[PlannedItem]
 
     def updates(self) -> list[PlannedItem]:
-        return [i for i in self.items if i.status == ItemStatus.UPDATE]
+        """Écritures à faire : une seule par produit (1re occurrence ; les doublons la suivent)."""
+        seen: set[str] = set()
+        result = []
+        for item in self.items:
+            if item.status != ItemStatus.UPDATE or item.mapping is None or item.mapping.product_id in seen:
+                continue
+            seen.add(item.mapping.product_id)
+            result.append(item)
+        return result
 
 
 def _cart_total_cents(cart: Cart) -> int | None:
@@ -113,16 +121,23 @@ def plan_sync(
     group_target: dict[str, int] = {}
     for _, key, quantity in entries:
         mapping = mappings.get(key)
-        if mapping is not None and not mapping.stale and quantity is not None:
-            group_target[mapping.product_id] = max(group_target.get(mapping.product_id, 0), quantity)
+        if mapping is not None and not mapping.stale:
+            wanted_qty = quantity if quantity is not None else mapping.default_qty
+            group_target[mapping.product_id] = max(group_target.get(mapping.product_id, 0), wanted_qty)
 
     planned: list[PlannedItem] = []
-    seen: set[str] = set()
+    first_of: dict[str, PlannedItem] = {}  # product_id → décision de la 1re occurrence
 
     for label, key, quantity in entries:
         mapping = mappings.get(key)
         if mapping is None or mapping.stale:
             planned.append(PlannedItem(label, key, ItemStatus.NEEDS_CHOICE, mapping, 0, quantity or 1))
+            continue
+
+        first = first_of.get(mapping.product_id)
+        if first is not None:
+            # Doublon : même décision (statut, cible) que la 1re occurrence ; sa raison si elle en a une.
+            planned.append(replace(first, label=label, key=key, mapping=mapping, reason=first.reason or "meme_produit"))
             continue
 
         cart_line = cart.line_for(mapping.product_id)
@@ -132,34 +147,26 @@ def plan_sync(
         target = group_target.get(mapping.product_id, mapping.default_qty)
         base = PlannedItem(label, key, ItemStatus.UNCHANGED, mapping, current, max(target, current))
 
-        if mapping.product_id in seen:
-            planned.append(replace(base, target=target, reason="meme_produit"))
-            continue
-        seen.add(mapping.product_id)
-
         if target <= current:
-            planned.append(base)
-            continue
-        base = replace(base, target=target)
-        if target > max_qty:
-            planned.append(replace(base, status=ItemStatus.REFUSED, reason="plafond_ligne"))
-            continue
+            decision = base
+        elif target > max_qty:
+            decision = replace(base, target=target, status=ItemStatus.REFUSED, reason="plafond_ligne")
+        else:
+            unit = None
+            if cart_line is not None and cart_line.unit_price is not None:
+                unit = cart_line.unit_price.amount
+            elif mapping.unit_price_cents is not None:
+                unit = mapping.unit_price_cents
+            increase = (target - actual) * unit if unit is not None else None  # delta depuis `actual` : prudent
+            if increase is None or running is None:
+                decision = replace(base, target=target, status=ItemStatus.REFUSED, reason="prix_inconnu")
+            elif running + increase > max_cart_cents:
+                decision = replace(base, target=target, status=ItemStatus.REFUSED, reason="plafond_montant")
+            else:
+                running += increase
+                decision = replace(base, target=target, status=ItemStatus.UPDATE)
 
-        unit = None
-        if cart_line is not None and cart_line.unit_price is not None:
-            unit = cart_line.unit_price.amount
-        elif mapping.unit_price_cents is not None:
-            unit = mapping.unit_price_cents
-        if unit is None or running is None:
-            planned.append(replace(base, status=ItemStatus.REFUSED, reason="prix_inconnu"))
-            continue
-
-        increase = (target - actual) * unit  # delta depuis `actual` : prudent
-        if running + increase > max_cart_cents:
-            planned.append(replace(base, status=ItemStatus.REFUSED, reason="plafond_montant"))
-            continue
-
-        running += increase
-        planned.append(replace(base, status=ItemStatus.UPDATE))
+        first_of[mapping.product_id] = decision
+        planned.append(decision)
 
     return SyncPlan(planned)

@@ -84,8 +84,44 @@ def test_plan_sync_deux_libelles_meme_produit():
     plan = plan_sync(make_cart(total=0), wanted, ms, max_cart_cents=500)
     first, second = plan.items
     assert (first.status, first.target) == (ItemStatus.UPDATE, 4)
-    assert (second.status, second.target, second.reason) == (ItemStatus.UNCHANGED, 4, "meme_produit")
-    assert len(plan.updates()) == 1
+    # Le doublon suit la 1re occurrence ; une seule écriture par produit.
+    assert (second.status, second.target, second.reason) == (ItemStatus.UPDATE, 4, "meme_produit")
+    assert plan.updates() == [first]
+
+
+def test_plan_sync_doublon_d_un_produit_refuse_reste_refuse():
+    ms = mappings(
+        mapping("lait", "lait", unit_price_cents=100),
+        mapping("lait demi", "lait", unit_price_cents=100),
+    )
+    wanted = [WantedItem("lait", 13), WantedItem("Lait demi", 2)]
+    plan = plan_sync(make_cart(total=0), wanted, ms, max_cart_cents=MAX)
+    first, second = plan.items
+    assert (first.status, first.target, first.reason) == (ItemStatus.REFUSED, 13, "plafond_ligne")
+    assert (second.status, second.target, second.reason) == (ItemStatus.REFUSED, 13, "plafond_ligne")
+    assert plan.updates() == []
+
+
+def test_plan_sync_doublon_jamais_sous_la_quantite_actuelle():
+    cart = make_cart([line("lait", 5)], total=500)
+    ms = mappings(mapping("lait", "lait"), mapping("lait demi", "lait"))
+    plan = plan_sync(cart, [WantedItem("lait", 1), WantedItem("lait demi", 2)], ms, max_cart_cents=MAX)
+    first, second = plan.items
+    assert (first.status, first.before, first.target) == (ItemStatus.UNCHANGED, 5, 5)
+    assert (second.status, second.before, second.target, second.reason) == (
+        ItemStatus.UNCHANGED, 5, 5, "meme_produit"
+    )
+
+
+def test_plan_sync_cible_du_groupe_compte_la_quantite_par_defaut():
+    ms = mappings(
+        mapping("lait", "lait", default_qty=3, unit_price_cents=100),
+        mapping("lait demi", "lait", default_qty=1, unit_price_cents=100),
+    )
+    plan = plan_sync(make_cart(), [WantedItem("lait demi", 2), WantedItem("lait")], ms, max_cart_cents=MAX)
+    first, second = plan.items
+    assert (first.status, first.target) == (ItemStatus.UPDATE, 3)
+    assert (second.status, second.target) == (ItemStatus.UPDATE, 3)
 
 
 def test_plan_sync_panier_vide_sans_total_vaut_zero():

@@ -23,7 +23,7 @@ from auchan_drive import config  # noqa: E402
 from auchan_drive.auchan.client import AuchanClient  # noqa: E402
 from auchan_drive.auchan.transport import Response, make_transport  # noqa: E402
 from auchan_drive.domain.errors import AuchanError  # noqa: E402
-from auchan_drive.services.cart import set_quantity  # noqa: E402
+from auchan_drive.services.cart import CartService  # noqa: E402
 from scripts.anonymize import anonymize  # noqa: E402
 
 FAKE_CART_ID = "00000000-0000-4000-8000-000000000001"
@@ -210,7 +210,7 @@ def main() -> int:
         save_json("cart.json", _ok(t.request("GET", "/cart", params=cart_params), "/cart").text)
         cart = client.cart.get()
         for line in cart.lines:
-            set_quantity(client, line.product_id, line.offer_id, 0)
+            CartService(client).set_quantity(line.product_id, line.offer_id, 0)
         save_json("cart_empty.json", _ok(t.request("GET", "/cart", params=cart_params), "/cart").text)
 
     # Favoris : fixtures SYNTHÉTIQUES (les favoris viennent des commandes passées : voir tests/fixtures/README.md).

@@ -149,6 +149,25 @@ xsell utilise sa propre clé (`xsellApiKey`), servie par `GET /xsell/config`, da
 | GET | `api.auchan.fr/xsell/v0/cross-sell/availability/` | idem | non | JSON | Produits associés | 👁️ |
 | GET | `/xsell/modal/substitution/`, `/xsell/modal/cross-sell/` | – | – | HTML | Fenêtres | 👁️ |
 
+#### Écriture groupée : plusieurs articles dans un seul `POST /cart/update` (vérifié le 26/11/2026)
+
+Test sur un compte connecté (compte de test, panier vide au départ), en HTTP pur :
+
+1. Ajout groupé : un seul `POST /cart/update` avec `items` = 2 entrées
+   `{productId, offerId, sellerType:"GROCERY", desiredQuantity:1, desiredType:"DEFAULT", sellerId}`
+   (sans `id` : lignes absentes). Réponse **200**, clés `cart`, `itemsSortedByMostRecent`, `revisedItems` ;
+   les 2 lignes présentes (`desired = actual = 1`), chacune avec son `id` de ligne, `revisedItems` vide,
+   `cart.version` + 1 (**une seule** incrémentation pour les 2 articles).
+2. Relecture `GET /cart` : identique à la réponse de l'écriture.
+3. Retrait groupé : un seul `POST /cart/update` avec les 2 entrées en `desiredQuantity: 0` + `id` de la
+   ligne. Réponse **200**, panier vide, `cart.version` + 1.
+4. Relecture : panier identique au panier de départ.
+
+**Conclusion** : l'écriture groupée est acceptée, en ajout comme en retrait
+(`config.CART_BATCH_UPDATE = True`). Le service panier envoie donc toute une synchro en un appel ; si
+Auchan refuse le lot (`ApiError`), il rejoue article par article pour isoler le fautif. Non testé : un lot
+qui mélange un article valide et un article refusé (le service suppose que tout le lot échoue).
+
 ### 4.5 Créneaux de retrait
 
 | Méthode | Chemin | Paramètres / body | Connexion requise | Réponse | Usage | Statut |

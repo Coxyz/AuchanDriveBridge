@@ -1,4 +1,4 @@
-"""Tests de caractérisation de la façade `AuchanClient`, de `set_quantity` et du transport HTTP
+"""Tests de caractérisation de la façade `AuchanClient`, de `CartService.set_quantity` et du transport HTTP
 (réponses simulées par respx)."""
 
 import json
@@ -9,7 +9,7 @@ import respx
 
 from auchan_drive import config
 from auchan_drive.domain.errors import ApiError, AuchanError, DataDomeChallenge, NotAuthenticated, SchemaChanged
-from auchan_drive.services.cart import set_quantity
+from auchan_drive.services.cart import CartService
 from tests.fakes import CAPTCHA_URL, json_response, make_http_client
 
 BASE = config.BASE_URL
@@ -64,7 +64,7 @@ def test_set_quantity_envoie_l_id_de_ligne(tmp_path, mock_site, load_fixture):
     mock_site.get("/journey").mock(return_value=json_response(load_fixture("journey.json")))
     update = mock_site.post("/cart/update").mock(return_value=json_response(load_fixture("cart.json")))
 
-    resultat = set_quantity(make_http_client(tmp_path), UHT_ID, UHT_OFFER_ID, 3)
+    resultat = CartService(make_http_client(tmp_path)).set_quantity(UHT_ID, UHT_OFFER_ID, 3)
 
     corps = json.loads(update.calls.last.request.content)
     assert corps["cartId"] == "00000000-0000-4000-8000-000000000001"
@@ -91,7 +91,7 @@ def test_set_quantity_ligne_absente_n_envoie_pas_d_id(tmp_path, mock_site, load_
     mock_site.get("/journey").mock(return_value=json_response(load_fixture("journey.json")))
     update = mock_site.post("/cart/update").mock(return_value=json_response(load_fixture("cart_empty.json")))
 
-    set_quantity(make_http_client(tmp_path), UHT_ID, UHT_OFFER_ID, 1)
+    CartService(make_http_client(tmp_path)).set_quantity(UHT_ID, UHT_OFFER_ID, 1)
 
     item = json.loads(update.calls.last.request.content)["items"][0]
     assert "id" not in item
@@ -102,7 +102,7 @@ def test_set_quantity_retrait_d_une_ligne_absente_ne_poste_rien(tmp_path, mock_s
     mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
     mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart_empty.json")))
 
-    resultat = set_quantity(make_http_client(tmp_path), UHT_ID, UHT_OFFER_ID, 0)
+    resultat = CartService(make_http_client(tmp_path)).set_quantity(UHT_ID, UHT_OFFER_ID, 0)
 
     assert resultat.requested == 0
     assert resultat.line is None
@@ -112,7 +112,7 @@ def test_set_quantity_refuse_au_dela_de_12(tmp_path, mock_site):
     client = make_http_client(tmp_path)
 
     with pytest.raises(AuchanError, match="quantité 13 > 12"):
-        set_quantity(client, UHT_ID, UHT_OFFER_ID, 13)
+        CartService(client).set_quantity(UHT_ID, UHT_OFFER_ID, 13)
 
     assert mock_site.calls.call_count == 0
     assert client.transport.request_count == 0
@@ -120,7 +120,7 @@ def test_set_quantity_refuse_au_dela_de_12(tmp_path, mock_site):
 
 def test_set_quantity_refuse_une_quantite_negative_sans_requete(tmp_path, mock_site):
     with pytest.raises(AuchanError, match="quantité négative"):
-        set_quantity(make_http_client(tmp_path), UHT_ID, UHT_OFFER_ID, -1)
+        CartService(make_http_client(tmp_path)).set_quantity(UHT_ID, UHT_OFFER_ID, -1)
     assert mock_site.calls.call_count == 0
 
 

@@ -45,7 +45,12 @@ class CartApi:
         return cart
 
     def update(self, cart: Cart, items: list[CartItemUpdate], seller_id: str) -> Cart:
-        """Un seul POST /cart/update pour tous les `items`. `cart` : le panier relu juste avant."""
+        """Un seul POST /cart/update pour tous les `items`. `cart` : le panier relu juste avant.
+
+        Sans `items`, aucune requête : le panier est rendu tel quel.
+        """
+        if not items:
+            return cart
         body_items = []
         for item in items:
             entry: dict[str, Any] = {

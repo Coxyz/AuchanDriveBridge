@@ -7,7 +7,7 @@ import time
 from ...auchan.client import AuchanClient
 from ...domain.errors import AuchanError
 from ...domain.limits import MAX_QTY_PER_LINE
-from ...services.cart import set_quantity
+from ...services.cart import CartService
 from .._common import dump, ensure_session
 
 
@@ -30,7 +30,7 @@ def cmd_cart(client: AuchanClient, args) -> int:
 
 def cmd_set(client: AuchanClient, args) -> int:
     ensure_session(client)
-    res = set_quantity(client, args.product_id, args.offer_id, args.qty, force=args.force)
+    res = CartService(client).set_quantity(args.product_id, args.offer_id, args.qty, force=args.force)
     name = res.line.name if res.line else args.product_id
     print(f"{name} : demandé {res.requested}, obtenu {res.actual} — panier {res.cart.total} (version {res.cart.version})")
     if res.cart.revised:
@@ -57,9 +57,10 @@ def cmd_smoke(client: AuchanClient, args) -> int:
     print(f"• recherche « {args.query} » : {len(products)} produits ; test avec {candidate.brand} {candidate.name} ({candidate.price})")
     print(f"• panier avant : {len(cart.lines)} ligne(s), {cart.total}")
 
+    service = CartService(client, seller_id=candidate.seller_id or store.seller_id)
     added = False
     try:
-        res = set_quantity(client, candidate.product_id, candidate.offer_id, 1, seller_id=candidate.seller_id)
+        res = service.set_quantity(candidate.product_id, candidate.offer_id, 1)
         added = res.line is not None
         assert res.ok, f"ajout : demandé 1, obtenu {res.actual} (révisions : {res.cart.revised})"
         print(f"• ajout : ok (ligne {res.line.line_id[:8]}…, {res.line.unit_price})")
@@ -68,7 +69,7 @@ def cmd_smoke(client: AuchanClient, args) -> int:
         assert reread and reread.actual == 1, "relecture : la ligne ajoutée est introuvable"
         print("• relecture du panier : ok")
 
-        res0 = set_quantity(client, candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
+        res0 = service.set_quantity(candidate.product_id, candidate.offer_id, 0)
         assert res0.line is None, "retrait : la ligne est toujours là"
         added = False
         print(f"• retrait : ok — panier après : {len(res0.cart.lines)} ligne(s), {res0.cart.total}")
@@ -76,7 +77,7 @@ def cmd_smoke(client: AuchanClient, args) -> int:
         if added:
             print("⚠ nettoyage : tentative de retrait du produit de test…")
             try:
-                set_quantity(client, candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
+                service.set_quantity(candidate.product_id, candidate.offer_id, 0)
             except AuchanError as exc:
                 print(f"⚠ retrait impossible ({exc}) : retire « {candidate.name} » à la main.")
 

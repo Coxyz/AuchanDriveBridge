@@ -45,7 +45,9 @@ class ApiError(AuchanError):
         self.status = status
         self.path = path
         self.body = body
-        hint = next((msg for code, msg in CART_ERROR_CODES.items() if code in body), None)
+        # Code métier Auchan (CART_ERROR_CODES) trouvé dans le corps, sinon None.
+        self.code: str | None = next((code for code in CART_ERROR_CODES if code in body), None)
+        hint = CART_ERROR_CODES.get(self.code) if self.code else None
         super().__init__(
             f"HTTP {status} sur {path}" + (f" : {hint}" if hint else "") + f"\n{body[:300]}"
         )
