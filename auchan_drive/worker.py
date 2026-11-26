@@ -23,7 +23,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from .domain.errors import CART_ERROR_CODES, AuchanError, DataDomeChallenge, NotAuthenticated
+from .domain.errors import CART_ERROR_CODES, AuchanError, DataDomeChallenge, NetworkError, NotAuthenticated
 from .domain.limits import check_line_quantity
 from .domain.models import Cart
 from .domain.sync import ItemStatus, PlannedItem, WantedItem
@@ -46,6 +46,11 @@ KINDS: tuple[str, ...] = ("set_item", "sync")
 
 BLOCKED_KEY = "blocked"
 LAST_SUCCESS_KEY = "last_success"
+BLOCKED_JOB_ERROR = "bloqué par l'anti-bot, à renvoyer"
+
+# Exécutions au plus d'une tâche qui tombe sur une erreur passagère (session refusée, réseau) ;
+# à la dernière, elle passe `failed` au lieu de repartir en file (pas de boucle sans fin).
+MAX_ATTEMPTS = 3
 
 
 class GatewayState(StrEnum):
@@ -143,7 +148,8 @@ class AuchanGateway:
 
         `GatewayUnavailable` si la passerelle est `blocked` ou `waiting_human` (sans appeler `fn`), ou
         si `fn` tombe sur DataDome (→ `blocked`, persisté) ou une session expirée (→ `waiting_human`).
-        Les autres erreurs de `fn` remontent telles quelles.
+        Les autres erreurs de `fn` remontent telles quelles (`NetworkError` comprise : passagère, la
+        passerelle reste `ok`).
         """
         with self._lock:
             if self.state is GatewayState.BLOCKED:
@@ -288,6 +294,15 @@ class AuchanGateway:
             self._waiting_human()
         except DataDomeChallenge as exc:
             self._block(exc)
+        except Exception as exc:
+            if self.state is not GatewayState.WAITING_HUMAN:
+                raise
+            # 5xx, SchemaChanged, réseau… : on reste en attente, et le prochain essai attend un
+            # nouveau changement du fichier de cookies (ou un `check_session()` explicite).
+            self._needs_ensure = False
+            log.warning(
+                "session non vérifiée (%s) : nouvel essai au prochain changement des cookies", type(exc).__name__
+            )
         else:
             self._success(client)
 
@@ -321,8 +336,13 @@ class AuchanGateway:
             self._ensure(client)  # avant chaque tâche
             status, result = self._execute(client, job)
         except NotAuthenticated:
-            self._jobs.set_status(job.id, JobStatus.QUEUED)  # rejouée telle quelle après reconnexion
+            # Rejouée telle quelle après reconnexion, sauf si la session est refusée à répétition
+            # (403 durable, etc.) : sinon chaque `import-chrome` relancerait la même boucle.
+            self._retry_or_fail(job, "session refusée à répétition")
             self._waiting_human()
+        except NetworkError:
+            self._retry_or_fail(job, "réseau indisponible")  # passager : la passerelle reste `ok`
+            log.warning("tâche %s : réseau indisponible", job.id)
         except DataDomeChallenge as exc:
             self._jobs.set_status(job.id, JobStatus.BLOCKED, error=f"DataDome (HTTP {exc.status})")
             self._block(exc)
@@ -337,7 +357,19 @@ class AuchanGateway:
             self._jobs.set_status(job.id, status, result=result)
             log.info("tâche %s : %s", job.id, status)
             self._success(client)
+        finally:
+            if self.state is GatewayState.WAITING_HUMAN:
+                # Vérification de session ratée (quelle qu'en soit la cause) : plus aucune requête
+                # avant le prochain changement du fichier de cookies.
+                self._needs_ensure = False
         return self._jobs.get(job.id)
+
+    def _retry_or_fail(self, job: Job, error: str) -> None:
+        if self._jobs.bump_attempts(job.id) >= MAX_ATTEMPTS:
+            self._jobs.set_status(job.id, JobStatus.FAILED, error=error)
+            log.warning("tâche %s : abandonnée après %d essais", job.id, MAX_ATTEMPTS)
+        else:
+            self._jobs.set_status(job.id, JobStatus.QUEUED)
 
     def _execute(self, client: AuchanClient, job: Job) -> tuple[JobStatus, dict]:
         assert self._service is not None

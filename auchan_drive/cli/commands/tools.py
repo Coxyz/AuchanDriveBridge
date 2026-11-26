@@ -75,20 +75,24 @@ def cmd_routes(profile: config.Profile, args) -> int:
 def cmd_unblock(profile: config.Profile, args) -> int:
     """Lève le blocage DataDome persistant de la passerelle. Ne touche qu'à la base : marche serveur arrêté."""
     from ...storage.db import Database
+    from ...storage.jobs import JobRepo
     from ...storage.state import StateRepo
-    from ...worker import BLOCKED_KEY
+    from ...worker import BLOCKED_JOB_ERROR, BLOCKED_KEY
 
     db = Database(profile.db_file)
     try:
         states = StateRepo(db)
         was_blocked = states.get(BLOCKED_KEY) is not None
         states.set(BLOCKED_KEY, None)
+        # Tâches arrêtées par DataDome : closes (purgeables), jamais rejouées d'office.
+        failed = JobRepo(db).fail_blocked(BLOCKED_JOB_ERROR)
     finally:
         db.close()
+    jobs = f" ; {failed} tâche(s) bloquée(s) passée(s) en échec, à renvoyer" if failed else ""
     if was_blocked:
-        print("Passerelle débloquée : redémarre `auchan serve` pour qu'elle reparte.")
+        print(f"Passerelle débloquée{jobs} : redémarre `auchan serve` pour qu'elle reparte.")
     else:
-        print("Passerelle non bloquée : rien à faire.")
+        print(f"Passerelle non bloquée{jobs or ' : rien à faire'}.")
     return 0
 
 

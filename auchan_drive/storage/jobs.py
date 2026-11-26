@@ -40,6 +40,7 @@ class Job:
     error: str | None
     created_at: str
     updated_at: str
+    attempts: int = 0  # reprises après une erreur passagère (session refusée, réseau)
 
 
 def _dumps(value: object) -> str:
@@ -56,6 +57,7 @@ def _from_row(row: sqlite3.Row) -> Job:
         error=row["error"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        attempts=row["attempts"],
     )
 
 
@@ -134,6 +136,25 @@ class JobRepo:
             )
         if cur.rowcount == 0:
             raise KeyError(job_id)
+
+    def bump_attempts(self, job_id: str) -> int:
+        """Ajoute une reprise à la tâche et renvoie le nouveau total. `KeyError` si elle n'existe pas."""
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "UPDATE jobs SET attempts = attempts + 1 WHERE id = ? RETURNING attempts", (job_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(job_id)
+        return row["attempts"]
+
+    def fail_blocked(self, error: str) -> int:
+        """Passe toutes les tâches `blocked` en `failed` (avec `error`), pour qu'elles deviennent purgeables."""
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET status = ?, error = ?, updated_at = ? WHERE status = ?",
+                (JobStatus.FAILED.value, error, self._stamp(), JobStatus.BLOCKED.value),
+            )
+        return cur.rowcount
 
     def requeue_running(self) -> int:
         """Au démarrage : les tâches restées `running` (processus interrompu) repassent `queued`."""

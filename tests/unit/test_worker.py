@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from auchan_drive.domain.errors import DataDomeChallenge, LimitExceeded, NotAuthenticated
+from auchan_drive.domain.errors import ApiError, DataDomeChallenge, LimitExceeded, NetworkError, NotAuthenticated
 from auchan_drive.domain.models import FavoriteShelf
 from auchan_drive.domain.sync import Mapping
 from auchan_drive.storage.db import Database
@@ -524,3 +524,104 @@ def test_last_success_persiste(db):
     gw.read(lambda c: None)
     neuve, _ = gateway(db)
     assert neuve.last_success == gw.last_success
+
+
+# --- correctifs de relecture ----------------------------------------------------------------------
+
+
+def test_403_sans_code_session_valide_unavailable_sans_stale(db):
+    client = FakeAuchanClient()
+    client.cart.update_error = ApiError(403, "/cart/update", "Forbidden")
+    gw, _ = gateway(db, client)
+    MappingRepo(db).put(mapping("lait", "p1"))
+    gw.submit("sync", {"items": [{"label": "lait", "quantity": None}]}, None)
+    fini = gw.run_once()
+    assert fini.status is JobStatus.DONE
+    assert fini.result["items"][0]["status"] == "unavailable"
+    assert fini.result["items"][0]["reason"] == "http_403"
+    assert gw.state is GatewayState.OK
+    assert MappingRepo(db).get("lait").stale is False
+
+
+def test_session_refusee_a_repetition_ne_boucle_pas(db):
+    """Chaque `import-chrome` relance la tâche ; si l'écriture reste refusée, elle finit `failed`."""
+    client = FakeAuchanClient()
+    client.cart.expire_forever = True
+    gw, _ = gateway(db, client)
+    job = gw.submit("set_item", {"product_id": "p1", "offer_id": "o", "quantity": 1, "force": False}, None)
+    statuts = []
+    for _ in range(6):
+        rendu = gw.run_once()
+        if rendu is not None:
+            statuts.append(rendu.status)
+        client.transport.changed = True  # un humain réimporte ses cookies
+    assert statuts == [JobStatus.QUEUED, JobStatus.QUEUED, JobStatus.FAILED]
+    fini = JobRepo(db).get(job.id)
+    assert fini.error == "session refusée à répétition"
+    assert fini.attempts == 3
+
+
+def test_waiting_human_autre_erreur_d_ensure_sans_nouvelle_requete(db):
+    client = FakeAuchanClient()
+    client.session.authenticated = False
+    gw, _ = gateway(db, client)
+    assert gw.check_session() is GatewayState.WAITING_HUMAN
+    client.session.error = ApiError(503, "/auth/user-info", "Service Unavailable")
+    client.transport.changed = True
+    avant = client.session.ensure_calls
+    assert gw.run_once() is None
+    assert gw.run_once() is None
+    assert client.session.ensure_calls - avant == 1
+    assert gw.state is GatewayState.WAITING_HUMAN
+    assert gw.check_session() is GatewayState.WAITING_HUMAN  # fichier inchangé : aucune requête
+    assert client.session.ensure_calls - avant == 1
+
+
+def test_waiting_human_autre_erreur_d_ensure_avec_taches(db):
+    client = FakeAuchanClient()
+    client.session.authenticated = False
+    gw, _ = gateway(db, client)
+    for n in (1, 2):
+        gw.submit("set_item", {"product_id": f"p{n}", "offer_id": "o", "quantity": 1, "force": False}, None)
+    gw.run_once()  # → waiting_human
+    client.session.error = ApiError(503, "/auth/user-info", "Service Unavailable")
+    client.transport.changed = True
+    avant = client.session.ensure_calls
+    for _ in range(3):
+        gw.run_once()
+    assert client.session.ensure_calls - avant == 1
+    assert gw.state is GatewayState.WAITING_HUMAN
+
+
+def test_erreur_reseau_tache_rejouee_puis_failed(db):
+    client = FakeAuchanClient()
+    client.cart.update_error = NetworkError("POST /cart/update : réseau indisponible (ConnectError)")
+    gw, _ = gateway(db, client)
+    job = gw.submit("set_item", {"product_id": "p1", "offer_id": "o", "quantity": 1, "force": False}, None)
+    statuts = [gw.run_once().status for _ in range(3)]
+    assert statuts == [JobStatus.QUEUED, JobStatus.QUEUED, JobStatus.FAILED]
+    assert JobRepo(db).get(job.id).error == "réseau indisponible"
+    assert gw.state is GatewayState.OK
+    assert gw.run_once() is None
+
+
+def test_erreur_reseau_passagere_puis_succes(db):
+    client = FakeAuchanClient()
+    client.cart.update_error = NetworkError("coupure")
+    gw, _ = gateway(db, client)
+    gw.submit("set_item", {"product_id": "p1", "offer_id": "o", "quantity": 1, "force": False}, None)
+    assert gw.run_once().status is JobStatus.QUEUED
+    client.cart.update_error = None
+    assert gw.run_once().status is JobStatus.DONE
+    assert quantites(client.cart) == {"p1": 1}
+
+
+def test_read_laisse_remonter_l_erreur_reseau(db):
+    gw, _ = gateway(db)
+
+    def coupe(client):
+        raise NetworkError("coupure")
+
+    with pytest.raises(NetworkError):
+        gw.read(coupe)
+    assert gw.state is GatewayState.OK

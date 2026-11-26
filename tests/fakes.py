@@ -42,7 +42,9 @@ class FakeCartApi:
       appliqués avant l'erreur (0 : rien), `on_batch_fail(fake)` est appelé juste avant de lever ;
     - `fail_products` : un appel qui contient ce produit lève `ApiError` avec ce code Auchan, ou une
       panne serveur sans code (HTTP 503) si la valeur est None ;
-    - `expire_on_update` : la prochaine écriture lève `NotAuthenticated` (session expirée en cours de tâche).
+    - `expire_on_update` : la prochaine écriture lève `NotAuthenticated` (session expirée en cours de tâche) ;
+      `expire_forever` : toutes les écritures la lèvent ;
+    - `update_error` : exception levée par toute écriture (ex. `ApiError(403)`, `NetworkError`).
     """
 
     def __init__(
@@ -65,6 +67,8 @@ class FakeCartApi:
         self.on_batch_fail = on_batch_fail
         self.fail_products = fail_products or {}
         self.expire_on_update = False
+        self.expire_forever = False
+        self.update_error: Exception | None = None
         self.get_calls = 0
         self.update_calls: list[list[CartItemUpdate]] = []
         self.seller_ids: list[str] = []
@@ -80,9 +84,11 @@ class FakeCartApi:
     def update(self, cart: Cart, items: list[CartItemUpdate], seller_id: str) -> Cart:
         if not items:
             return cart
-        if self.expire_on_update:
+        if self.expire_on_update or self.expire_forever:
             self.expire_on_update = False
             raise NotAuthenticated("/cart/update : connexion requise (HTTP 401)")
+        if self.update_error is not None:
+            raise self.update_error
         self.update_calls.append(list(items))
         self.seller_ids.append(seller_id)
         if self.fail_batch and len(items) > 1:

@@ -153,3 +153,21 @@ def test_unblock_leve_le_blocage_sans_toucher_a_auchan(tmp_path, mock_site, caps
 def test_unblock_sans_blocage(tmp_path, capsys):
     assert main(["--profile", "x", "unblock"]) == 0
     assert len(capsys.readouterr().out.strip().splitlines()) == 1
+
+
+def test_unblock_passe_les_taches_bloquees_en_echec(tmp_path, capsys):
+    from auchan_drive.storage.db import Database
+    from auchan_drive.storage.jobs import JobRepo, JobStatus
+
+    db = Database(tmp_path / "x.db")
+    job, _ = JobRepo(db).create("sync", {"items": []})
+    JobRepo(db).set_status(job.id, JobStatus.BLOCKED, error="DataDome (HTTP 403)")
+    db.close()
+
+    assert main(["--profile", "x", "unblock"]) == 0
+    assert len(capsys.readouterr().out.strip().splitlines()) == 1
+    db = Database(tmp_path / "x.db")
+    fini = JobRepo(db).get(job.id)
+    db.close()
+    assert fini.status is JobStatus.FAILED
+    assert fini.error == "bloqué par l'anti-bot, à renvoyer"

@@ -73,7 +73,7 @@ def test_fichier_existant_trop_ouvert_est_resserre(tmp_path):
 def test_wal_et_version(db):
     with db.transaction() as conn:
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
 
 
 def test_reouverture_sans_remigration(tmp_path, monkeypatch):
@@ -396,3 +396,44 @@ def test_state_get_set_et_effacement(db):
     assert repo.get("blocked") == "2"
     repo.set("blocked", None)
     assert repo.get("blocked") is None
+
+
+def test_migration_v1_vers_v2_garde_les_taches(tmp_path, monkeypatch):
+    chemin = tmp_path / "v1.db"
+    monkeypatch.setattr(db_module, "SCHEMA_VERSION", 1)
+    d1 = Database(chemin)
+    with d1.transaction() as conn:
+        conn.execute(
+            "INSERT INTO jobs (id, kind, status, payload, created_at, updated_at) "
+            "VALUES ('j1', 'sync', 'queued', '{}', 't', 't')"
+        )
+    d1.close()
+    monkeypatch.undo()
+    d2 = Database(chemin)
+    try:
+        job = JobRepo(d2).get("j1")
+        assert job is not None and job.attempts == 0
+    finally:
+        d2.close()
+
+
+def test_bump_attempts(db):
+    repo = JobRepo(db)
+    job, _ = repo.create("k", {"n": 1})
+    assert job.attempts == 0
+    assert repo.bump_attempts(job.id) == 1
+    assert repo.bump_attempts(job.id) == 2
+    assert repo.get(job.id).attempts == 2
+    with pytest.raises(KeyError):
+        repo.bump_attempts("absent")
+
+
+def test_fail_blocked(db):
+    repo = JobRepo(db)
+    bloquee, _ = repo.create("k", {"n": 1})
+    autre, _ = repo.create("k", {"n": 2})
+    repo.set_status(bloquee.id, JobStatus.BLOCKED, error="DataDome (HTTP 403)")
+    assert repo.fail_blocked("à renvoyer") == 1
+    assert repo.get(bloquee.id).status is JobStatus.FAILED
+    assert repo.get(bloquee.id).error == "à renvoyer"
+    assert repo.get(autre.id).status is JobStatus.QUEUED

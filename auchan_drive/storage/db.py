@@ -66,9 +66,14 @@ _SCHEMA_1 = """
         """
 
 
+def _migration_2(conn: sqlite3.Connection) -> None:
+    # Nombre de reprises d'une tâche après une erreur passagère (session refusée, réseau).
+    conn.execute("ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+
+
 # Une migration = une fonction ; MIGRATIONS[i] fait passer de la version i à i + 1.
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_1]
-SCHEMA_VERSION = 1
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_migration_1, _migration_2]
+SCHEMA_VERSION = 2
 
 
 class DatabaseTooNew(RuntimeError):
