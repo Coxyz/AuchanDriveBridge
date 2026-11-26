@@ -26,8 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import config
-from .domain.errors import AuchanError
+from .. import config
+from ..domain.errors import AuchanError
 
 CHROME_DIR = Path.home() / "Library/Application Support/Google/Chrome"
 CHROME_APP_PLIST = Path("/Applications/Google Chrome.app/Contents/Info.plist")

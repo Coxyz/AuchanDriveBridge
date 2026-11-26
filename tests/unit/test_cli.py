@@ -2,16 +2,11 @@
 
 import json
 
-import httpx
 import pytest
-import respx
 
 from auchan_drive import config
 from auchan_drive.cli import main
-from auchan_drive.transport import Pacer
-
-BASE = config.BASE_URL
-CAPTCHA_URL = "https://geo.captcha-delivery.com/captcha/?initialCid=FAUX&cid=FAUX&hash=FAUX&t=fe"
+from tests.fakes import CAPTCHA_URL, json_response
 
 CART_ATTENDU = (
     "Panier 00000000-0000-4000-8000-000000000001 (version 20) — total 13,30 €\n"
@@ -26,20 +21,8 @@ CART_ATTENDU = (
 
 @pytest.fixture(autouse=True)
 def etat_temporaire(tmp_path, monkeypatch):
-    """Profil `x` dans un dossier temporaire, sans délai entre requêtes."""
+    """Profil `x` dans un dossier temporaire."""
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
-    monkeypatch.setattr(Pacer, "wait", lambda self: None)
-
-
-@pytest.fixture
-def mock_site():
-    """Aucun accès réseau réel : toute requête non déclarée échoue."""
-    with respx.mock(base_url=BASE, assert_all_called=False, assert_all_mocked=True) as router:
-        yield router
-
-
-def _json_response(text: str) -> httpx.Response:
-    return httpx.Response(200, text=text, headers={"content-type": "application/json"})
 
 
 def _profil_connecte(tmp_path):
@@ -49,7 +32,7 @@ def _profil_connecte(tmp_path):
 
 def test_cart_code_0_et_sortie(mock_site, load_fixture, capsys):
     mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
-    mock_site.get("/cart").mock(return_value=_json_response(load_fixture("cart.json")))
+    mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))
 
     code = main(["--profile", "x", "cart"])
 
@@ -61,7 +44,7 @@ def test_cart_code_0_et_sortie(mock_site, load_fixture, capsys):
 
 def test_cart_json(mock_site, load_fixture, capsys):
     mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
-    mock_site.get("/cart").mock(return_value=_json_response(load_fixture("cart.json")))
+    mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))
 
     assert main(["--profile", "x", "cart", "--json"]) == 0
 

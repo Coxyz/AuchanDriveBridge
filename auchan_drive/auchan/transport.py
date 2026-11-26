@@ -5,7 +5,8 @@
 - BrowserTransport : les mêmes requêtes exécutées par fetch() dans un vrai Chrome
   (profil persistant). C'est le plan B si DataDome refuse le HTTP pur.
 
-Le client (client.py) ne sait pas lequel il utilise.
+Le client (client.py) ne sait pas lequel il utilise. Playwright n'est importé que par
+BrowserTransport, à sa création : ce module s'importe sans l'extra `desktop`.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ from typing import Any
 
 import httpx
 
-from . import config
-from .domain.errors import DataDomeChallenge
+from .. import config
+from ..domain.errors import ApiError, DataDomeChallenge, NotAuthenticated, SchemaChanged
 
 
 @dataclass
@@ -262,7 +263,7 @@ class BrowserTransport(Transport):
 
     def __init__(self, profile: config.Profile, verbose: bool = False, headless: bool = False):
         super().__init__(profile, verbose)
-        from .browser import open_context, sign_in_with_saved_session
+        from ..desktop.browser import open_context, sign_in_with_saved_session
 
         self._pw, self.context = open_context(profile, headless=headless)
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
@@ -306,3 +307,28 @@ def make_transport(kind: str, profile: config.Profile, verbose: bool = False) ->
     if kind == "browser":
         return BrowserTransport(profile, verbose=verbose)
     return HttpTransport(profile, verbose=verbose)
+
+
+# ---------- lecture des réponses, communes aux sous-API ----------
+
+
+def read_json(resp: Response, path: str) -> Any:
+    """Corps JSON d'une réponse : 401 → NotAuthenticated, ≥ 400 → ApiError, non JSON → SchemaChanged."""
+    if resp.status == 401:
+        raise NotAuthenticated(f"{path} : connexion requise (HTTP 401)")
+    if resp.status >= 400:
+        raise ApiError(resp.status, path, resp.text)
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise SchemaChanged(f"{path} : réponse non JSON ({resp.text[:120]!r})") from exc
+
+
+def get_page(t: Transport, path: str) -> Response:
+    """Page HTML de l'espace client : une redirection hors du site veut dire « pas connecté »."""
+    resp = t.request("GET", path, accept_json=False, follow_redirects=True)
+    if not resp.url.startswith(config.BASE_URL):
+        raise NotAuthenticated(f"{path} : redirigé vers la connexion")
+    if resp.status >= 400:
+        raise ApiError(resp.status, path, resp.text)
+    return resp

@@ -1,11 +1,9 @@
-"""Tests de caractérisation de `auchan_drive.parsing` : ils figent le comportement ACTUEL
+"""Tests de caractérisation de `auchan_drive.auchan.parsing` : ils figent le comportement ACTUEL
 (sur les fixtures anonymisées) avant le déplacement du code."""
 
 import pytest
 
-from auchan_drive.domain.errors import SchemaChanged
-from auchan_drive.domain.models import Money
-from auchan_drive.parsing import (
+from auchan_drive.auchan.parsing import (
     image_url,
     media_ids,
     parse_favorites_page,
@@ -13,6 +11,8 @@ from auchan_drive.parsing import (
     parse_product,
     parse_search,
 )
+from auchan_drive.domain.errors import SchemaChanged
+from auchan_drive.domain.models import Money
 
 PRODUCT_URL = "https://www.auchan.fr/x/pr-C1815434"
 

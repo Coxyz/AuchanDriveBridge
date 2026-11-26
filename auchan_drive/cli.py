@@ -10,14 +10,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import config
-from .client import AuchanClient
+from .auchan.client import AuchanClient
+from .auchan.transport import make_transport
 from .domain.errors import AuchanError, DataDomeChallenge, NeedsHuman, NotAuthenticated
 from .domain.limits import MAX_QTY_PER_LINE
-from .transport import make_transport
+from .services.cart import set_quantity
 
 
 def _print_store(client: AuchanClient) -> None:
-    store = client.store()
+    store = client.account.store()
     if store:
         print(f"Drive      : {store.name} ({', '.join(store.channels)}) — {store.address}")
         print(f"             seller {store.seller_id} | magasin {store.store_reference}")
@@ -26,31 +27,31 @@ def _print_store(client: AuchanClient) -> None:
 
 
 def cmd_status(client: AuchanClient, args) -> int:
-    info = client.user_info()
+    info = client.session.user_info()
     sso = None
     # Le SSO silencieux n'a de sens que si un login a déjà eu lieu sur ce profil.
-    if not info.get("authenticated") and client.t.profile.meta_file.exists():
-        sso = client.refresh_session()
-        info = client.user_info()
-    print(f"Transport  : {client.t.name}")
+    if not info.get("authenticated") and client.transport.profile.meta_file.exists():
+        sso = client.session.refresh()
+        info = client.session.user_info()
+    print(f"Transport  : {client.transport.name}")
     print(
         "Connexion  : "
         + ("oui" if info.get("authenticated") else "non (anonyme)")
         + ("" if sso is None else f" — SSO silencieux : {'réussi' if sso else 'refusé'}")
     )
     _print_store(client)
-    cart = client.cart()
+    cart = client.cart.get()
     print(f"Panier     : {len(cart.lines)} ligne(s), total {cart.total or '?'} (version {cart.version})")
     return 0
 
 
 def cmd_refresh(client: AuchanClient, args) -> int:
-    before = client.t.get_cookie("connect.sid")
-    ok = client.refresh_session()
-    after = client.t.get_cookie("connect.sid")
+    before = client.transport.get_cookie("connect.sid")
+    ok = client.session.refresh()
+    after = client.transport.get_cookie("connect.sid")
     print(f"SSO silencieux : {'réussi' if ok else 'refusé (connexion humaine nécessaire)'}")
     print(f"connect.sid    : {'renouvelé' if before != after else 'inchangé'}")
-    print(f"user-info      : authenticated={client.user_info().get('authenticated')}")
+    print(f"user-info      : authenticated={client.session.user_info().get('authenticated')}")
     return 0 if ok else 2
 
 
@@ -59,7 +60,7 @@ def _dump(obj) -> None:
 
 
 def cmd_product(client: AuchanClient, args) -> int:
-    p = client.product(args.ref)
+    p = client.catalog.product(args.ref)
     if args.json:
         _dump(p)
     else:
@@ -91,13 +92,13 @@ def download_images(p, directory: Path, width: int | None) -> list[Path]:
     """Télécharge les images du produit (CDN public cdn.auchan.fr, sans cookies)."""
     import httpx
 
-    from .parsing import _MEDIA_RE, image_url
+    from .auchan.parsing.images import MEDIA_RE, image_url
 
     directory.mkdir(parents=True, exist_ok=True)
     saved = []
     with httpx.Client(timeout=30, headers={"User-Agent": config.DEFAULT_UA}) as http:
         for index, url in enumerate(p.images, start=1):
-            media = _MEDIA_RE.search(url).group(1)
+            media = MEDIA_RE.search(url).group(1)
             resp = http.get(image_url(media, width) if width else url)
             resp.raise_for_status()
             ext = ".webp" if "webp" in resp.headers.get("content-type", "") else ".jpg"
@@ -110,7 +111,7 @@ def download_images(p, directory: Path, width: int | None) -> list[Path]:
 
 def cmd_favorites(client: AuchanClient, args) -> int:
     _session(client)
-    shelves = client.favorites()
+    shelves = client.catalog.favorites()
     if args.json:
         _dump([asdict(s) for s in shelves])
         return 0
@@ -126,7 +127,7 @@ def cmd_favorites(client: AuchanClient, args) -> int:
 
 def cmd_loyalty(client: AuchanClient, args) -> int:
     _session(client)
-    loyalty = client.loyalty(full=not args.quick)
+    loyalty = client.account.loyalty(full=not args.quick)
     if args.json:
         _dump(loyalty)
         return 0
@@ -145,7 +146,7 @@ def cmd_loyalty(client: AuchanClient, args) -> int:
 
 
 def cmd_search(client: AuchanClient, args) -> int:
-    products = client.search(args.text)
+    products = client.catalog.search(args.text)
     if args.json:
         _dump([asdict(p) for p in products[: args.limit]])
         return 0 if products else 1
@@ -166,9 +167,9 @@ def cmd_search(client: AuchanClient, args) -> int:
 
 def cmd_cart(client: AuchanClient, args) -> int:
     _session(client)
-    cart = client.cart()
+    cart = client.cart.get()
     if args.raw:
-        _dump(client.last_cart_raw)
+        _dump(client.cart.last_raw)
         return 0
     if args.json:
         _dump(cart)
@@ -183,7 +184,7 @@ def cmd_cart(client: AuchanClient, args) -> int:
 
 def cmd_set(client: AuchanClient, args) -> int:
     _session(client)
-    res = client.set_quantity(args.product_id, args.offer_id, args.qty, force=args.force)
+    res = set_quantity(client, args.product_id, args.offer_id, args.qty, force=args.force)
     name = res.line.name if res.line else args.product_id
     print(f"{name} : demandé {res.requested}, obtenu {res.actual} — panier {res.cart.total} (version {res.cart.version})")
     if res.cart.revised:
@@ -192,7 +193,7 @@ def cmd_set(client: AuchanClient, args) -> int:
 
 
 def cmd_set_store(client: AuchanClient, args) -> int:
-    store = client.set_pickup_store(args.seller_id, args.store_ref, zipcode=args.zipcode, city=args.city)
+    store = client.account.set_pickup_store(args.seller_id, args.store_ref, zipcode=args.zipcode, city=args.city)
     print(f"Drive choisi : {store.name} — {store.address}")
     return 0
 
@@ -201,14 +202,14 @@ def cmd_smoke(client: AuchanClient, args) -> int:
     """Test de bout en bout : recherche → ajout → relecture → retrait, sans toucher au reste du panier."""
     started = time.monotonic()
     info = _session(client)
-    print(f"• transport {client.t.name} | connexion : {'oui' if info.get('authenticated') else 'non (anonyme)'}")
-    store = client.store()
+    print(f"• transport {client.transport.name} | connexion : {'oui' if info.get('authenticated') else 'non (anonyme)'}")
+    store = client.account.store()
     if not store:
         raise AuchanError("aucun drive choisi : `auchan login` (ou `auchan set-store` en anonyme)")
     print(f"• drive : {store.name}")
 
-    products = client.search(args.query)
-    cart = client.cart()
+    products = client.catalog.search(args.query)
+    cart = client.cart.get()
     in_cart = {line.product_id for line in cart.lines}
     candidate = next((p for p in products if p.available and p.offer_id and p.product_id not in in_cart), None)
     if not candidate:
@@ -218,16 +219,16 @@ def cmd_smoke(client: AuchanClient, args) -> int:
 
     added = False
     try:
-        res = client.set_quantity(candidate.product_id, candidate.offer_id, 1, seller_id=candidate.seller_id)
+        res = set_quantity(client, candidate.product_id, candidate.offer_id, 1, seller_id=candidate.seller_id)
         added = res.line is not None
         assert res.ok, f"ajout : demandé 1, obtenu {res.actual} (révisions : {res.cart.revised})"
         print(f"• ajout : ok (ligne {res.line.line_id[:8]}…, {res.line.unit_price})")
 
-        reread = client.cart().line_for(candidate.product_id)
+        reread = client.cart.get().line_for(candidate.product_id)
         assert reread and reread.actual == 1, "relecture : la ligne ajoutée est introuvable"
         print("• relecture du panier : ok")
 
-        res0 = client.set_quantity(candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
+        res0 = set_quantity(client, candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
         assert res0.line is None, "retrait : la ligne est toujours là"
         added = False
         print(f"• retrait : ok — panier après : {len(res0.cart.lines)} ligne(s), {res0.cart.total}")
@@ -235,16 +236,16 @@ def cmd_smoke(client: AuchanClient, args) -> int:
         if added:
             print("⚠ nettoyage : tentative de retrait du produit de test…")
             try:
-                client.set_quantity(candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
+                set_quantity(client, candidate.product_id, candidate.offer_id, 0, seller_id=candidate.seller_id)
             except AuchanError as exc:
                 print(f"⚠ retrait impossible ({exc}) : retire « {candidate.name} » à la main.")
 
-    print(f"\n✅ Smoke test réussi en {time.monotonic() - started:.1f} s, {client.t.request_count} requêtes ({client.t.name}).")
+    print(f"\n✅ Smoke test réussi en {time.monotonic() - started:.1f} s, {client.transport.request_count} requêtes ({client.transport.name}).")
     return 0
 
 
 def cmd_import_chrome(profile: config.Profile, args) -> int:
-    from .chrome_import import import_session, preview
+    from .desktop.chrome_import import import_session, preview
 
     selected, profiles, names = preview(args.chrome_profile)
     if len(profiles) > 1:
@@ -268,7 +269,7 @@ def cmd_import_chrome(profile: config.Profile, args) -> int:
     # Le POC se crée sa propre session www (SSO silencieux), indépendante de celle de ton Chrome.
     with make_transport("http", profile, verbose=args.verbose) as transport:
         client = AuchanClient(transport)
-        if not client.refresh_session() or not client.user_info().get("authenticated"):
+        if not client.session.refresh() or not client.session.user_info().get("authenticated"):
             raise NotAuthenticated("le SSO silencieux a refusé les cookies importés : reconnecte-toi dans Chrome")
     print("Session du POC créée (indépendante de ton Chrome). Ensuite : uv run auchan status")
     return 0
@@ -277,9 +278,9 @@ def cmd_import_chrome(profile: config.Profile, args) -> int:
 def _session(client: AuchanClient) -> dict:
     """Profil déjà connecté : renouvelle la session si besoin (SSO silencieux) au lieu de
     continuer en anonyme sur un autre panier. Profil anonyme : simple lecture de l'état."""
-    if client.t.profile.meta_file.exists():
-        return client.ensure_session(require_auth=True)
-    return client.user_info()
+    if client.transport.profile.meta_file.exists():
+        return client.session.ensure(require_auth=True)
+    return client.session.user_info()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -335,21 +336,21 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.cmd == "login":
-            from .browser import login
+            from .desktop.browser import login
 
             login(profile)
             return 0
         if args.cmd == "import-chrome":
             return cmd_import_chrome(profile, args)
         if args.cmd == "capture":
-            from .browser import capture
-            from .routes import load, summarize, to_markdown
+            from .desktop.browser import capture
+            from .desktop.routes import load, summarize, to_markdown
 
             out = capture(profile, args.out)
             print(to_markdown(summarize(load([out]))))
             return 0
         if args.cmd == "routes":
-            from .routes import load, summarize, to_markdown
+            from .desktop.routes import load, summarize, to_markdown
 
             md = to_markdown(summarize(load(args.files)))
             if args.out:

@@ -20,9 +20,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from auchan_drive import config  # noqa: E402
-from auchan_drive.client import AuchanClient  # noqa: E402
+from auchan_drive.auchan.client import AuchanClient  # noqa: E402
+from auchan_drive.auchan.transport import Response, make_transport  # noqa: E402
 from auchan_drive.domain.errors import AuchanError  # noqa: E402
-from auchan_drive.transport import Response, make_transport  # noqa: E402
+from auchan_drive.services.cart import set_quantity  # noqa: E402
 from scripts.anonymize import anonymize  # noqa: E402
 
 FAKE_CART_ID = "00000000-0000-4000-8000-000000000001"
@@ -185,7 +186,7 @@ def main() -> int:
         return args.only is None or any(n in args.only for n in names)
 
     # UUID du panier : remplacé par un UUID factice, le même dans toutes les fixtures.
-    secrets[client.cart().cart_id] = FAKE_CART_ID
+    secrets[client.cart.get().cart_id] = FAKE_CART_ID
     if want("user_info.json"):
         save_json("user_info.json", info.text)
     journey = _ok(t.request("GET", "/journey"), "/journey")
@@ -207,9 +208,9 @@ def main() -> int:
     if want("cart.json", "cart_empty.json"):
         cart_params = {"consentId": t.get_cookie("lark-consentId")}
         save_json("cart.json", _ok(t.request("GET", "/cart", params=cart_params), "/cart").text)
-        cart = client.cart()
+        cart = client.cart.get()
         for line in cart.lines:
-            client.set_quantity(line.product_id, line.offer_id, 0)
+            set_quantity(client, line.product_id, line.offer_id, 0)
         save_json("cart_empty.json", _ok(t.request("GET", "/cart", params=cart_params), "/cart").text)
 
     # Favoris : fixtures SYNTHÉTIQUES (les favoris viennent des commandes passées : voir tests/fixtures/README.md).

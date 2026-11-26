@@ -25,21 +25,29 @@ DEFAULT_UA = (
 
 @dataclass(frozen=True)
 class Profile:
-    """Un profil = une session Auchan (cookies exportés + profil Chrome dédié)."""
+    """Un profil = une session Auchan (cookies exportés + profil Chrome dédié).
+
+    `root` : dossier des fichiers du profil ; par défaut `STATE_DIR` (lu à chaque accès).
+    """
 
     name: str
+    root: Path | None = None
+
+    @property
+    def _dir(self) -> Path:
+        return self.root if self.root is not None else STATE_DIR
 
     @property
     def storage_file(self) -> Path:
-        return STATE_DIR / f"{self.name}.storage.json"
+        return self._dir / f"{self.name}.storage.json"
 
     @property
     def meta_file(self) -> Path:
-        return STATE_DIR / f"{self.name}.browser.json"
+        return self._dir / f"{self.name}.browser.json"
 
     @property
     def chrome_dir(self) -> Path:
-        return STATE_DIR / f"{self.name}.chrome-profile"
+        return self._dir / f"{self.name}.chrome-profile"
 
 
 def ensure_private_dir(path: Path) -> None:

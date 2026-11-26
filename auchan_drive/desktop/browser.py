@@ -11,8 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import config
-from .domain.errors import NeedsHuman
+from .. import config
+from ..domain.errors import NeedsHuman
 
 # État de session lu depuis une page www.auchan.fr (fetch dans la page, donc mêmes cookies).
 _STATE_JS = """async () => {
