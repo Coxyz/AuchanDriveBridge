@@ -1,0 +1,163 @@
+"""Tests du calcul pur de la synchronisation d'une liste vers le panier."""
+
+from __future__ import annotations
+
+from auchan_drive.domain.models import Cart, CartLine, Money
+from auchan_drive.domain.sync import (
+    ItemStatus,
+    Mapping,
+    WantedItem,
+    normalize_label,
+    plan_sync,
+)
+
+MAX = 30000
+
+
+def line(product_id: str, qty: int, unit: int | None = 100, *, desired: int | None = None) -> CartLine:
+    return CartLine(
+        line_id=f"l-{product_id}",
+        product_id=product_id,
+        offer_id=f"o-{product_id}",
+        name=product_id,
+        brand=None,
+        ean=None,
+        desired=qty if desired is None else desired,
+        actual=qty,
+        max_qty=None,
+        unit_price=Money(unit) if unit is not None else None,
+        total=Money(unit * qty) if unit is not None else None,
+    )
+
+
+def make_cart(lines: list[CartLine] | None = None, total: int | None = 0) -> Cart:
+    return Cart("c", 1, lines or [], Money(total) if total is not None else None)
+
+
+def mapping(label: str, product_id: str, **kw) -> Mapping:
+    return Mapping(label, None, product_id, f"o-{product_id}", product_id, **kw)
+
+
+def mappings(*items: Mapping) -> dict[str, Mapping]:
+    return {normalize_label(m.label): m for m in items}
+
+
+def test_normalize_label():
+    assert normalize_label("  Lait  Demi-Écrémé ") == "lait demi-ecreme"
+
+
+def test_plan_sync_monte_jusqu_a_la_cible():
+    cart = make_cart([line("lait", 1)], total=100)
+    plan = plan_sync(cart, [WantedItem("Lait", 3)], mappings(mapping("lait", "lait")), max_cart_cents=MAX)
+    (item,) = plan.items
+    assert (item.status, item.before, item.target) == (ItemStatus.UPDATE, 1, 3)
+    assert plan.updates() == [item]
+
+
+def test_plan_sync_ne_baisse_jamais():
+    cart = make_cart([line("lait", 5)], total=500)
+    plan = plan_sync(cart, [WantedItem("lait", 2)], mappings(mapping("lait", "lait")), max_cart_cents=MAX)
+    (item,) = plan.items
+    assert (item.status, item.before, item.target) == (ItemStatus.UNCHANGED, 5, 5)
+    assert plan.updates() == []
+
+
+def test_plan_sync_quantite_courante_est_actual():
+    cart = make_cart([line("lait", 3, desired=5)], total=300)
+    plan = plan_sync(cart, [WantedItem("lait", 4)], mappings(mapping("lait", "lait")), max_cart_cents=MAX)
+    assert (plan.items[0].before, plan.items[0].status) == (3, ItemStatus.UPDATE)
+
+
+def test_plan_sync_libelle_inconnu():
+    plan = plan_sync(make_cart(), [WantedItem("caviar", 1)], {}, max_cart_cents=MAX)
+    (item,) = plan.items
+    assert item.status == ItemStatus.NEEDS_CHOICE
+    assert item.mapping is None
+
+
+def test_plan_sync_correspondance_perimee():
+    m = mapping("lait", "lait", stale=True)
+    plan = plan_sync(make_cart(), [WantedItem("lait", 1)], mappings(m), max_cart_cents=MAX)
+    assert plan.items[0].status == ItemStatus.NEEDS_CHOICE
+    assert plan.items[0].mapping == m
+
+
+def test_plan_sync_fusionne_les_libelles_en_double():
+    wanted = [WantedItem("Lait", 2), WantedItem("lait ", 3)]
+    plan = plan_sync(make_cart(), wanted, mappings(mapping("lait", "lait", unit_price_cents=100)), max_cart_cents=MAX)
+    (item,) = plan.items
+    assert item.target == 3
+
+
+def test_plan_sync_fusion_none_vaut_quantite_par_defaut():
+    wanted = [WantedItem("lait", 1), WantedItem("lait")]
+    m = mapping("lait", "lait", default_qty=4, unit_price_cents=100)
+    plan = plan_sync(make_cart(), wanted, mappings(m), max_cart_cents=MAX)
+    assert [i.target for i in plan.items] == [4]
+
+
+def test_plan_sync_garde_l_ordre_de_premiere_occurrence():
+    ms = mappings(
+        mapping("a", "a", unit_price_cents=1),
+        mapping("b", "b", unit_price_cents=1),
+    )
+    wanted = [WantedItem("B", 1), WantedItem("A", 1), WantedItem("b", 2)]
+    plan = plan_sync(make_cart(), wanted, ms, max_cart_cents=MAX)
+    assert [i.label for i in plan.items] == ["B", "A"]
+
+
+def test_plan_sync_plafond_ligne():
+    m = mapping("lait", "lait", unit_price_cents=100)
+    plan = plan_sync(make_cart(), [WantedItem("lait", 13)], mappings(m), max_cart_cents=MAX)
+    assert (plan.items[0].status, plan.items[0].reason) == (ItemStatus.REFUSED, "plafond_ligne")
+
+
+def test_plan_sync_plafond_montant():
+    ms = mappings(
+        mapping("a", "a", unit_price_cents=800),
+        mapping("b", "b", unit_price_cents=800),
+    )
+    cart = make_cart(total=29000)
+    plan = plan_sync(cart, [WantedItem("a", 1), WantedItem("b", 1)], ms, max_cart_cents=MAX)
+    assert plan.items[0].status == ItemStatus.UPDATE
+    assert (plan.items[1].status, plan.items[1].reason) == (ItemStatus.REFUSED, "plafond_montant")
+
+
+def test_plan_sync_plafond_montant_ne_compte_que_la_hausse():
+    # 2 déjà au panier à 800, cible 3 : seule 1 unité de plus (800) s'ajoute.
+    cart = make_cart([line("a", 2, 800)], total=29000)
+    plan = plan_sync(cart, [WantedItem("a", 3)], mappings(mapping("a", "a")), max_cart_cents=MAX)
+    assert plan.items[0].status == ItemStatus.UPDATE
+
+
+def test_plan_sync_refuse_si_prix_inconnu():
+    m = mapping("lait", "lait", unit_price_cents=None)
+    plan = plan_sync(make_cart(), [WantedItem("lait", 1)], mappings(m), max_cart_cents=MAX)
+    assert (plan.items[0].status, plan.items[0].reason) == (ItemStatus.REFUSED, "prix_inconnu")
+
+
+def test_plan_sync_prix_de_la_ligne_prime_sur_la_correspondance():
+    cart = make_cart([line("a", 1, 100)], total=100)
+    m = mapping("a", "a", unit_price_cents=999999)
+    plan = plan_sync(cart, [WantedItem("a", 2)], mappings(m), max_cart_cents=MAX)
+    assert plan.items[0].status == ItemStatus.UPDATE
+
+
+def test_plan_sync_total_somme_des_lignes_si_absent():
+    cart = make_cart([line("x", 1, 29500)], total=None)
+    m = mapping("a", "a", unit_price_cents=800)
+    plan = plan_sync(cart, [WantedItem("a", 1)], mappings(m), max_cart_cents=MAX)
+    assert plan.items[0].reason == "plafond_montant"
+
+
+def test_plan_sync_total_inconnu():
+    cart = make_cart([line("x", 1, None)], total=None)
+    m = mapping("a", "a", unit_price_cents=800)
+    plan = plan_sync(cart, [WantedItem("a", 1)], mappings(m), max_cart_cents=MAX)
+    assert (plan.items[0].status, plan.items[0].reason) == (ItemStatus.REFUSED, "prix_inconnu")
+
+
+def test_plan_sync_quantite_par_defaut():
+    m = mapping("lait", "lait", default_qty=2, unit_price_cents=100)
+    plan = plan_sync(make_cart(), [WantedItem("lait")], mappings(m), max_cart_cents=MAX)
+    assert plan.items[0].target == 2
