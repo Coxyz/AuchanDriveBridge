@@ -3,8 +3,8 @@
 
 import pytest
 
-from auchan_drive.errors import SchemaChanged
-from auchan_drive.models import Money
+from auchan_drive.domain.errors import SchemaChanged
+from auchan_drive.domain.models import Money
 from auchan_drive.parsing import (
     image_url,
     media_ids,

@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from auchan_drive import config
-from auchan_drive.errors import ApiError, AuchanError, DataDomeChallenge, NotAuthenticated, SchemaChanged
+from auchan_drive.domain.errors import ApiError, AuchanError, DataDomeChallenge, NotAuthenticated, SchemaChanged
 from tests.fakes import make_http_client
 
 BASE = config.BASE_URL

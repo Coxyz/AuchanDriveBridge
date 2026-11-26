@@ -25,7 +25,7 @@ from typing import Any
 import httpx
 
 from . import config
-from .errors import DataDomeChallenge
+from .domain.errors import DataDomeChallenge
 
 
 @dataclass

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from auchan_drive import config  # noqa: E402
 from auchan_drive.client import AuchanClient  # noqa: E402
-from auchan_drive.errors import AuchanError  # noqa: E402
+from auchan_drive.domain.errors import AuchanError  # noqa: E402
 from auchan_drive.transport import Response, make_transport  # noqa: E402
 from scripts.anonymize import anonymize  # noqa: E402
 

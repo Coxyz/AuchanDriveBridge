@@ -10,8 +10,8 @@ import re
 
 from bs4 import BeautifulSoup, Tag
 
-from .errors import SchemaChanged
-from .models import FavoriteShelf, Loyalty, Money, Product, ProductDetails
+from .domain.errors import SchemaChanged
+from .domain.models import FavoriteShelf, Loyalty, Money, Product, ProductDetails
 
 _REF_RE = re.compile(r"/pr-(C\d+)")
 _MEDIA_RE = re.compile(r"cdn\.auchan\.fr/media/([A-Za-z0-9_]+)/")

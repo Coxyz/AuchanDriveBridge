@@ -61,7 +61,8 @@ auchan_drive/
   client.py        métier : session, drive, recherche, panier, produit, favoris, fidélité
   transport.py     HttpTransport (httpx + cookies state/) | BrowserTransport (fetch() dans Chrome)
                    rythme humain, détection DataDome, en-têtes « crest » des fragments
-  models.py        dataclasses + parsing JSON strict (SchemaChanged si un champ disparaît)
+  domain/          modèles, erreurs, plafonds (pur, sans I/O)
+  parsing_json.py  parsing JSON strict (SchemaChanged si un champ disparaît), provisoire
   parsing.py       parsing HTML : vignettes, fiche produit, favoris, fidélité, URL d'images
   browser.py       Playwright : login manuel, connexion par cookies Keycloak, capture réseau
                    (secrets masqués : JWT, *token*, *apiKey*, password)

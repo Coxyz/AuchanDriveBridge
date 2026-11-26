@@ -1,12 +1,13 @@
-"""Tests de caractérisation de `auchan_drive.models` (panier, drive, montants)."""
+"""Tests de caractérisation de `auchan_drive.domain.models` (panier, drive, montants)."""
 
 import json
 from copy import deepcopy
 
 import pytest
 
-from auchan_drive.errors import SchemaChanged
-from auchan_drive.models import Money, parse_cart, parse_store
+from auchan_drive.domain.errors import SchemaChanged
+from auchan_drive.domain.models import Money
+from auchan_drive.parsing_json import parse_cart, parse_store
 
 LAIT_ID = "fe940762-4d98-46f6-b193-b7e7dd6ba000"
 UHT_ID = "2195be55-0125-4266-9da4-360388afa760"

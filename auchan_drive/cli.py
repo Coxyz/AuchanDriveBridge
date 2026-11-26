@@ -11,7 +11,8 @@ from pathlib import Path
 
 from . import config
 from .client import AuchanClient
-from .errors import AuchanError, DataDomeChallenge, NeedsHuman, NotAuthenticated
+from .domain.errors import AuchanError, DataDomeChallenge, NeedsHuman, NotAuthenticated
+from .domain.limits import MAX_QTY_PER_LINE
 from .transport import make_transport
 
 
@@ -315,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("product_id")
     p.add_argument("offer_id")
     p.add_argument("qty", type=int)
-    p.add_argument("--force", action="store_true", help=f"autorise plus de {config.MAX_QTY_PER_LINE}")
+    p.add_argument("--force", action="store_true", help=f"autorise plus de {MAX_QTY_PER_LINE}")
     p = sub.add_parser("set-store", help="choisit un drive par ses identifiants (utile en anonyme)")
     p.add_argument("--seller-id", required=True)
     p.add_argument("--store-ref", required=True)

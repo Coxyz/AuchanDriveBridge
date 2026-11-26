@@ -16,9 +16,6 @@ CAPTURE_DIR = Path(os.environ.get("AUCHAN_CAPTURE_DIR", PROJECT_DIR / "captures"
 MIN_DELAY = float(os.environ.get("AUCHAN_MIN_DELAY", "0.8"))
 MAX_DELAY = float(os.environ.get("AUCHAN_MAX_DELAY", "1.5"))
 
-# Garde-fou : au-delà, il faut --force pour fixer une quantité.
-MAX_QTY_PER_LINE = 12
-
 # User-Agent utilisé tant qu'aucun login n'a enregistré celui du vrai Chrome.
 DEFAULT_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

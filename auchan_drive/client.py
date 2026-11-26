@@ -18,8 +18,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import config
-from .errors import ApiError, AuchanError, NotAuthenticated, SchemaChanged
-from .models import (
+from .domain.errors import ApiError, AuchanError, NotAuthenticated, SchemaChanged
+from .domain.limits import check_line_quantity
+from .domain.models import (
     Cart,
     FavoriteShelf,
     Loyalty,
@@ -27,10 +28,9 @@ from .models import (
     ProductDetails,
     StoreContext,
     UpdateResult,
-    parse_cart,
-    parse_store,
 )
 from .parsing import parse_favorites_page, parse_loyalty, parse_product, parse_search
+from .parsing_json import parse_cart, parse_store
 from .transport import Response, Transport
 
 _POSTMESSAGE_RE = re.compile(r"postMessage\((\{.*?\})\s*,", re.S)
@@ -242,10 +242,7 @@ class AuchanClient:
         force: bool = False,
     ) -> UpdateResult:
         """Fixe la quantité CIBLE d'un produit (0 = retirer). Idempotent par construction."""
-        if quantity < 0:
-            raise AuchanError("quantité négative")
-        if quantity > config.MAX_QTY_PER_LINE and not force:
-            raise AuchanError(f"quantité {quantity} > {config.MAX_QTY_PER_LINE} : ajoute --force si c'est voulu")
+        check_line_quantity(quantity, force=force)
 
         cart = self.cart()  # le panier sur le site fait foi : on le relit avant d'écrire
         line = cart.line_for(product_id)

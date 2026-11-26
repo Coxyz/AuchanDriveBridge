@@ -53,3 +53,7 @@ class ApiError(AuchanError):
 
 class SchemaChanged(AuchanError):
     """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé."""
+
+
+class LimitExceeded(AuchanError):
+    """Une quantité ou un montant dépasse un plafond de sécurité."""
