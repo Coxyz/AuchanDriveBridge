@@ -1,6 +1,7 @@
 """Table locale libellé → produit (SQLite seulement, aucun appel à Auchan).
 
 Le libellé du chemin est normalisé côté serveur (`Lait%20` → clé `lait`), comme à la synchro.
+Convertisseur `path` : Starlette décode `%2F` avant le routage, et « Lait 1/2 écrémé » doit passer.
 """
 
 from __future__ import annotations
@@ -31,28 +32,24 @@ def list_mappings(request: Request) -> list[MappingOut]:
     return [mapping_out(stored[key]) for key in sorted(stored)]
 
 
-@router.put("/{label}", response_model=MappingOut)
+@router.put("/{label:path}", response_model=MappingOut)
 def put_mapping(request: Request, label: Label, body: MappingIn) -> MappingOut:
     """Enregistre (ou remplace) la correspondance ; elle n'est plus périmée."""
     key = _key(label)
-    repo = get_gateway(request).mappings
-    repo.put(
-        Mapping(
-            label=key,
-            product_ref=body.product_ref,
-            product_id=body.product_id,
-            offer_id=body.offer_id,
-            name=body.name,
-            default_qty=body.default_qty,
-            unit_price_cents=body.unit_price_cents,
-        )
+    mapping = Mapping(
+        label=key,
+        product_ref=body.product_ref,
+        product_id=body.product_id,
+        offer_id=body.offer_id,
+        name=body.name,
+        default_qty=body.default_qty,
+        unit_price_cents=body.unit_price_cents,
     )
-    stored = repo.get(key)
-    assert stored is not None
-    return mapping_out(stored)
+    get_gateway(request).mappings.put(mapping)
+    return mapping_out(mapping)  # ce qui vient d'être enregistré (clé déjà normalisée, `stale` faux)
 
 
-@router.delete("/{label}", status_code=204, response_class=Response)
+@router.delete("/{label:path}", status_code=204, response_class=Response)
 def delete_mapping(request: Request, label: Label) -> Response:
     if not get_gateway(request).mappings.delete(_key(label)):
         raise HTTPException(404, "correspondance inconnue")

@@ -147,7 +147,9 @@ class FakeAccountApi:
 FAKE_STORE = StoreContext("vendeur-test", "0000", "Drive de test", ["PICK_UP"], "")
 
 
-def fake_product(product_id: str, name: str, *, price: int | None = 199, available: bool = True) -> Product:
+def fake_product(
+    product_id: str, name: str, *, price: int | None = 199, available: bool = True, reference: str | None = None
+) -> Product:
     return Product(
         product_id=product_id,
         offer_id=f"o-{product_id}",
@@ -159,7 +161,7 @@ def fake_product(product_id: str, name: str, *, price: int | None = 199, availab
         unit_price=None,
         available=available,
         stock=None,
-        reference=f"C{product_id}",
+        reference=reference if reference is not None else f"C{product_id}",
         url=None,
     )
 

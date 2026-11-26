@@ -151,7 +151,11 @@ class _In(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-_Id = Annotated[str, Field(min_length=1, max_length=100)]
+# Identifiants d'Auchan (UUID dans les fixtures `cart.json`, `search_lait.html`).
+ID_PATTERN = r"^[A-Za-z0-9_-]{1,100}$"
+_Id = Annotated[str, Field(pattern=ID_PATTERN)]
+# Référence de fiche produit : `C` + chiffres (`/pr-C1815434`), le `C` toléré absent.
+_Ref = Annotated[str, Field(pattern=r"^C?[0-9]{1,20}$")]
 
 
 class SetItemIn(_In):
@@ -179,13 +183,17 @@ class SyncIn(_In):
 
 
 class MappingIn(_In):
-    """Un candidat renvoyé par une tâche de synchro, tel quel, plus `default_qty`."""
+    """Un candidat renvoyé par une tâche de synchro, tel quel, plus `default_qty`.
 
-    product_ref: Annotated[str | None, Field(max_length=100)] = None
+    `unit_price_cents` est fourni par le client (recopié du candidat), pas relu chez Auchan : il ne
+    sert qu'à estimer le total pour le plafond de montant quand le produit n'est pas encore au panier.
+    """
+
+    product_ref: _Ref | None = None
     product_id: _Id
     offer_id: _Id
     name: Annotated[str, Field(min_length=1, max_length=300)]
-    unit_price_cents: Annotated[int | None, Field(strict=True, ge=0)] = None
+    unit_price_cents: Annotated[int | None, Field(strict=True, ge=1)] = None
     source: Literal["favorite", "search"] | None = None  # recopié du candidat, non enregistré
     default_qty: Annotated[int, Field(strict=True, ge=1, le=MAX_QTY_PER_LINE)]
 

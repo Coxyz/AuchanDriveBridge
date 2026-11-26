@@ -14,7 +14,7 @@ from fastapi import APIRouter, Header, Path, Request, Response
 from ...storage.jobs import Job
 from ...worker import JobKind
 from ..cache import TTL_CART
-from ..schemas import CartOut, JobAcceptedOut, SetItemIn, SyncIn, cart_out
+from ..schemas import ID_PATTERN, CartOut, JobAcceptedOut, SetItemIn, SyncIn, cart_out
 from . import cached_read, get_gateway
 
 router = APIRouter()
@@ -39,7 +39,7 @@ def _accepted(request: Request, response: Response, kind: JobKind, payload: dict
 def set_item(
     request: Request,
     response: Response,
-    product_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,100}$")],
+    product_id: Annotated[str, Path(pattern=ID_PATTERN)],
     body: SetItemIn,
     idempotency_key: IdempotencyKey = None,
 ) -> JobAcceptedOut:

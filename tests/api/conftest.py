@@ -156,10 +156,11 @@ class Env:
 
 @pytest.fixture
 def env(tmp_path):
-    favoris = [FavoriteShelf("Crèmerie", "n12", [fake_product("p1", "Lait")])]
+    # Référence au format réel (`C` + chiffres) : les candidats doivent passer `PUT /mappings`.
+    favoris = [FavoriteShelf("Crèmerie", "n12", [fake_product("p1", "Lait", reference="C1001")])]
     fake = FakeAuchanClient(
         cart=FakeCartApi([ligne("p1", 2, 105)]),
-        catalog=ApiCatalog([fake_product("p1", "Lait", price=105)], favoris),
+        catalog=ApiCatalog([fake_product("p1", "Lait", price=105, reference="C1001")], favoris),
     )
     fake.account = ApiAccount()
     db = Database(tmp_path / "test.db")

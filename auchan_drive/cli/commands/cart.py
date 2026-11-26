@@ -6,7 +6,7 @@ import time
 
 from ...auchan.client import AuchanClient
 from ...domain.errors import AuchanError
-from ...domain.limits import MAX_QTY_PER_LINE
+from ...domain.limits import MAX_QTY_FORCED, MAX_QTY_PER_LINE
 from ...services.cart import CartService
 from .._common import dump, ensure_session
 
@@ -97,7 +97,7 @@ def add_set(sub) -> None:
     p.add_argument("product_id")
     p.add_argument("offer_id")
     p.add_argument("qty", type=int)
-    p.add_argument("--force", action="store_true", help=f"autorise plus de {MAX_QTY_PER_LINE}")
+    p.add_argument("--force", action="store_true", help=f"autorise plus de {MAX_QTY_PER_LINE} (jamais plus de {MAX_QTY_FORCED})")
     p.set_defaults(handler=cmd_set)
 
 

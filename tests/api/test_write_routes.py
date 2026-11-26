@@ -13,7 +13,7 @@ from auchan_drive.worker import GatewayState
 from tests.api.conftest import AUTH, flat_routes
 
 CANDIDAT = {
-    "product_ref": "Cp1",
+    "product_ref": "C1001",
     "product_id": "p1",
     "offer_id": "o-p1",
     "name": "Lait",
@@ -76,6 +76,19 @@ def test_quantite_13_avec_force_acceptee(env):
     assert r.status_code == 202
 
 
+def test_quantite_99_avec_force_acceptee(env):
+    assert _put_item(env, body={"offer_id": "o-p1", "quantity": 99, "force": True}).status_code == 202
+
+
+@pytest.mark.parametrize("quantity", [100, 1_000_000])
+def test_quantite_au_dela_de_99_refusee_meme_avec_force(env, quantity):
+    r = _put_item(env, body={"offer_id": "o-p1", "quantity": quantity, "force": True})
+    assert r.status_code == 422
+    assert r.json()["error"] == "limit_exceeded"
+    assert env.gateway.run_once() is None  # aucune tâche créée
+    assert env.fake.cart.update_calls == []
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -86,6 +99,8 @@ def test_quantite_13_avec_force_acceptee(env):
         {"offer_id": "o-p1", "quantity": "3"},
         {"offer_id": "o-p1", "quantity": 2.5},
         {"offer_id": "o-p1", "quantity": 2, "offerId": "x"},
+        {"offer_id": "o p1", "quantity": 2},
+        {"offer_id": "../o-p1", "quantity": 2},
     ],
 )
 def test_put_item_corps_invalide_422(env, body):
@@ -242,12 +257,39 @@ def test_mapping_put_ne_touche_pas_auchan(env):
         {**CANDIDAT, "product_id": "", "default_qty": 1},
         {**CANDIDAT, "default_qty": 1, "inconnu": 1},
         {**CANDIDAT, "default_qty": 1, "source": "devine"},
+        {**CANDIDAT, "default_qty": 1, "unit_price_cents": 0},
+        {**CANDIDAT, "default_qty": 1, "product_id": "p 1"},
+        {**CANDIDAT, "default_qty": 1, "offer_id": "o/p1"},
+        {**CANDIDAT, "default_qty": 1, "product_ref": "Cabc"},
+        {**CANDIDAT, "default_qty": 1, "product_ref": "C" + "1" * 21},
     ],
 )
 def test_mapping_corps_invalide_422(env, body):
     r = env.client.put("/v1/mappings/lait", json=body, headers=AUTH)
     assert r.status_code == 422
     assert r.json()["error"] == "invalid"
+
+
+def test_mapping_identifiants_au_format_reel(env):
+    body = {
+        "product_ref": "1815434",  # sans « C » : accepté aussi
+        "product_id": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+        "offer_id": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+        "name": "Lait",
+        "unit_price_cents": None,
+        "default_qty": 1,
+    }
+    assert env.client.put("/v1/mappings/lait", json=body, headers=AUTH).status_code == 200
+
+
+def test_mapping_libelle_avec_barre_oblique(env):
+    url = "/v1/mappings/Lait%201%2F2%20%C3%A9cr%C3%A9m%C3%A9"
+    r = env.client.put(url, json={**CANDIDAT, "default_qty": 1}, headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["key"] == "lait 1/2 ecreme"
+    assert [m["key"] for m in env.client.get("/v1/mappings", headers=AUTH).json()] == ["lait 1/2 ecreme"]
+    assert env.client.delete(url, headers=AUTH).status_code == 204
+    assert env.client.get("/v1/mappings", headers=AUTH).json() == []
 
 
 def test_mapping_libelle_vide_422(env):
@@ -446,8 +488,8 @@ ROUTES_V1 = {
     ("GET", "/v1/slots/next"),
     ("GET", "/v1/jobs/{job_id}"),
     ("GET", "/v1/mappings"),
-    ("PUT", "/v1/mappings/{label}"),
-    ("DELETE", "/v1/mappings/{label}"),
+    ("PUT", "/v1/mappings/{label:path}"),
+    ("DELETE", "/v1/mappings/{label:path}"),
 }
 
 
@@ -465,6 +507,6 @@ def test_routes_v1_exactement_celles_prevues(env):
 
 def test_seule_health_est_publique(env):
     for method, path in ROUTES_V1 - {("GET", "/v1/health")}:
-        url = path.format(ref="C123", product_id="p1", job_id="x", label="lait")
+        url = path.replace("{label:path}", "lait").format(ref="C123", product_id="p1", job_id="x")
         r = env.client.request(method, url, json={})
         assert r.status_code == 401, (method, path)

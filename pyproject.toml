@@ -8,7 +8,9 @@ requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28",
     "beautifulsoup4>=4.12",
-    "fastapi>=0.115",
+    # Épinglé à la série installée : `tests/api/conftest.py::flat_routes` dépend de l'organisation
+    # interne des routeurs inclus (`_IncludedRouter`) de FastAPI 0.165 ; à revérifier à chaque montée.
+    "fastapi>=0.165,<0.166",
     "uvicorn>=0.32",
 ]
 

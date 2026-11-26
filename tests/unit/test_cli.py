@@ -107,6 +107,17 @@ def test_set_au_dela_de_12_code_1_sans_ecriture(mock_site, load_fixture, capsys)
     assert user_info.called
 
 
+def test_set_force_au_dela_de_99_code_1_sans_ecriture(mock_site, load_fixture, capsys):
+    mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
+
+    code = main(["--profile", "x", "set", "prod", "offre", "100", "--force"])
+
+    sortie = capsys.readouterr()
+    assert code == 1
+    assert "quantité 100 > 99" in sortie.err
+    assert mock_site.calls.call_count == 1  # aucune lecture ni écriture du panier
+
+
 def test_cart_erreur_api_code_1(mock_site, load_fixture, capsys):
     mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
     mock_site.get("/cart").respond(500, text="boom")

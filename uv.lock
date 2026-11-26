@@ -61,7 +61,7 @@ dev = [
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
     { name = "cryptography", marker = "extra == 'desktop'", specifier = ">=50.0.2" },
-    { name = "fastapi", specifier = ">=0.115" },
+    { name = "fastapi", specifier = ">=0.165,<0.166" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "playwright", marker = "extra == 'desktop'", specifier = ">=1.50" },
     { name = "uvicorn", specifier = ">=0.32" },

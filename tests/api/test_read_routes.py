@@ -136,7 +136,7 @@ def test_search_mise_en_cache(env):
     body = r2.json()
     assert body["stale"] is False
     assert body["products"][0]["price_cents"] == 105
-    assert body["products"][0]["reference"] == "Cp1"
+    assert body["products"][0]["reference"] == "C1001"
 
 
 def test_search_cache_expire_apres_10_minutes(env):
