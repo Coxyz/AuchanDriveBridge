@@ -2,7 +2,7 @@
   "revisedItems": [],
   "cart": {
     "cart": {
-      "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
+      "id": "00000000-0000-4000-8000-000000000001",
       "items": [],
       "prices": {
         "totalPrice": {
@@ -26,15 +26,15 @@
           "currency": "EUR"
         }
       },
-      "version": 18,
-      "lastModifiedAt": "2026-11-26T15:52:22.72+01:00",
+      "version": 22,
+      "lastModifiedAt": "2026-11-26T16:01:10.736+01:00",
       "contentWarnings": [],
       "discountFailsoftMode": false
     },
     "items": [],
     "changes": [],
-    "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
-    "version": 18,
+    "id": "00000000-0000-4000-8000-000000000001",
+    "version": 22,
     "prices": {
       "totalPrice": {
         "amount": 0,
@@ -58,7 +58,7 @@
       }
     },
     "discountFailsoftMode": false,
-    "lastModifiedAt": "2026-11-26T15:52:22.72+01:00",
+    "lastModifiedAt": "2026-11-26T16:01:10.736+01:00",
     "contentWarnings": []
   },
   "itemsSortedByMostRecent": []

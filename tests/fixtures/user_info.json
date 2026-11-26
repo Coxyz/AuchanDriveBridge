@@ -2,7 +2,7 @@
   "authenticated": true,
   "email": "client@example.com",
   "given_name": "Prenom",
-  "family_name": "Nom",
+  "family_name": "NOM",
   "rcw_id": "RCWID0000",
   "token": "eyJ.MASQUE.MASQUE",
   "expiry": 1795706001,

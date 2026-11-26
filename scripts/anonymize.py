@@ -5,10 +5,24 @@ from __future__ import annotations
 import re
 
 _JWT_RE = re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+")
-# 16 à 19 chiffres : numéros de carte. Les EAN (13) et GTIN (14) doivent rester intacts.
-_DIGITS_RE = re.compile(r"(?<!\d)\d{16,19}(?!\d)")
+# 16 à 19 chiffres : numéros de carte. Les EAN (13) et GTIN (14) doivent rester intacts, ainsi que les
+# identifiants de médias du CDN (« A1234567890123456789 ») : pas de lettre ni de chiffre collé.
+_DIGITS_RE = re.compile(r"(?<![A-Za-z\d])\d{16,19}(?![A-Za-z\d])")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE_RE = re.compile(r"\+33[\s.]?\d(?:[\s.]?\d){8}")
+
+
+def _secret_pattern(key: str) -> str:
+    """Motif d'un secret : mot entier (lettres accentuées comprises), jamais un morceau de mot.
+
+    Un secret d'un seul mot refuse aussi le tiret collé (« btn--jean »), mais un nom composé
+    (« Ville-Exemple ») reste trouvé dans une adresse ou un slug.
+    """
+    body = re.escape(key)
+    simple = re.fullmatch(r"\w+", key) is not None
+    before = r"(?<![\w-])" if simple else (r"(?<!\w)" if re.match(r"\w", key) else "")
+    after = r"(?![\w-])" if simple else (r"(?!\w)" if re.search(r"\w$", key) else "")
+    return f"{before}{body}{after}"
 
 
 def anonymize(text: str, secrets: dict[str, str]) -> str:
@@ -16,9 +30,7 @@ def anonymize(text: str, secrets: dict[str, str]) -> str:
     keys = sorted((k for k in secrets if k), key=len, reverse=True)
     if keys:
         by_lower = {k.lower(): v for k, v in secrets.items() if k}
-        # Une valeur faite de chiffres seuls ne doit pas être prise au milieu d'un nombre plus long.
-        alts = [rf"(?<!\d){re.escape(k)}(?!\d)" if k.isdigit() else re.escape(k) for k in keys]
-        pattern = re.compile("|".join(alts), re.I)
+        pattern = re.compile("|".join(_secret_pattern(k) for k in keys), re.I)
 
         def repl(m: re.Match[str]) -> str:
             found = m.group(0)

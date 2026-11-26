@@ -2,15 +2,15 @@
   "revisedItems": [],
   "cart": {
     "cart": {
-      "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
+      "id": "00000000-0000-4000-8000-000000000001",
       "items": [
         {
-          "id": "b45983fd-1276-4e64-bb68-b72541f86184",
-          "createdAt": "2026-11-26T15:52:03.022+01:00",
+          "id": "87290e7e-aa53-4ac8-b7c5-38bfd145c29a",
+          "createdAt": "2026-11-26T16:00:49.749+01:00",
           "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
           "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
-          "desiPrenomQuantity": 1,
-          "desiPrenomType": "DEFAULT",
+          "desiredQuantity": 1,
+          "desiredType": "DEFAULT",
           "deltaQuantity": 0,
           "offering": {
             "prices": {
@@ -56,12 +56,12 @@
           }
         },
         {
-          "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
-          "createdAt": "2026-11-26T15:52:07.027+01:00",
+          "id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
+          "createdAt": "2026-11-26T16:00:54.191+01:00",
           "productId": "2195be55-0125-4266-9da4-360388afa760",
           "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
-          "desiPrenomQuantity": 1,
-          "desiPrenomType": "DEFAULT",
+          "desiredQuantity": 1,
+          "desiredType": "DEFAULT",
           "deltaQuantity": 0,
           "offering": {
             "prices": {
@@ -129,20 +129,20 @@
           "currency": "EUR"
         }
       },
-      "version": 16,
-      "lastModifiedAt": "2026-11-26T15:52:07.027+01:00",
+      "version": 20,
+      "lastModifiedAt": "2026-11-26T16:00:54.191+01:00",
       "contentWarnings": [],
       "discountFailsoftMode": false
     },
     "items": [
       {
         "cartItem": {
-          "id": "b45983fd-1276-4e64-bb68-b72541f86184",
-          "createdAt": "2026-11-26T15:52:03.022+01:00",
+          "id": "87290e7e-aa53-4ac8-b7c5-38bfd145c29a",
+          "createdAt": "2026-11-26T16:00:49.749+01:00",
           "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
           "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
-          "desiPrenomQuantity": 1,
-          "desiPrenomType": "DEFAULT",
+          "desiredQuantity": 1,
+          "desiredType": "DEFAULT",
           "deltaQuantity": 0,
           "offering": {
             "prices": {
@@ -438,9 +438,9 @@
             "type": "RT"
           }
         },
-        "id": "b45983fd-1276-4e64-bb68-b72541f86184",
+        "id": "87290e7e-aa53-4ac8-b7c5-38bfd145c29a",
         "deltaQuantity": 0,
-        "createdAt": "2026-11-26T15:52:03.022+01:00",
+        "createdAt": "2026-11-26T16:00:49.749+01:00",
         "offering": {
           "prices": {
             "price": {
@@ -483,19 +483,19 @@
           "stockDetail": {},
           "grocery": true
         },
-        "desiPrenomQuantity": 1,
-        "desiPrenomType": "DEFAULT",
+        "desiredQuantity": 1,
+        "desiredType": "DEFAULT",
         "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
         "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a"
       },
       {
         "cartItem": {
-          "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
-          "createdAt": "2026-11-26T15:52:07.027+01:00",
+          "id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
+          "createdAt": "2026-11-26T16:00:54.191+01:00",
           "productId": "2195be55-0125-4266-9da4-360388afa760",
           "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
-          "desiPrenomQuantity": 1,
-          "desiPrenomType": "DEFAULT",
+          "desiredQuantity": 1,
+          "desiredType": "DEFAULT",
           "deltaQuantity": 0,
           "offering": {
             "prices": {
@@ -570,7 +570,7 @@
               "type": "REF_FO_ARF"
             },
             {
-              "value": "A0000000000000000000",
+              "value": "A0219911218000027332",
               "type": "CUI"
             }
           ],
@@ -660,112 +660,112 @@
           "flaps": [],
           "images": [
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/",
               "width": 0,
               "height": 0
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=48&height=48&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=48&height=48&fit=pad",
               "width": 48,
               "height": 48
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=50&height=50&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=50&height=50&fit=pad",
               "width": 50,
               "height": 50
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=65&height=65&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=65&height=65&fit=pad",
               "width": 65,
               "height": 65
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=70&height=70&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=70&height=70&fit=pad",
               "width": 70,
               "height": 70
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=90&height=90&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=90&height=90&fit=pad",
               "width": 90,
               "height": 90
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=110&height=110&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=110&height=110&fit=pad",
               "width": 110,
               "height": 110
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=150&height=150&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=150&height=150&fit=pad",
               "width": 150,
               "height": 150
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=165&height=165&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=165&height=165&fit=pad",
               "width": 165,
               "height": 165
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=188&height=188&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=188&height=188&fit=pad",
               "width": 188,
               "height": 188
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=230&height=230&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=230&height=230&fit=pad",
               "width": 230,
               "height": 230
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=250&height=250&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=250&height=250&fit=pad",
               "width": 250,
               "height": 250
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=256&height=256&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=256&height=256&fit=pad",
               "width": 256,
               "height": 256
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=460&height=460&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=460&height=460&fit=pad",
               "width": 460,
               "height": 460
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=468&height=468&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=468&height=468&fit=pad",
               "width": 468,
               "height": 468
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=500&height=500&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=500&height=500&fit=pad",
               "width": 500,
               "height": 500
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=512&height=512&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=512&height=512&fit=pad",
               "width": 512,
               "height": 512
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=750&height=750&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=750&height=750&fit=pad",
               "width": 750,
               "height": 750
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1024&height=1024&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=1024&height=1024&fit=pad",
               "width": 1024,
               "height": 1024
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1200&height=1200&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=1200&height=1200&fit=pad",
               "width": 1200,
               "height": 1200
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1500&height=1500&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=1500&height=1500&fit=pad",
               "width": 1500,
               "height": 1500
             },
             {
-              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=2048&height=2048&fit=pad",
+              "url": "https://cdn.auchan.fr/media/A0219911218000027332PRIMARY_0x0/B2CD/?width=2048&height=2048&fit=pad",
               "width": 2048,
               "height": 2048
             }
@@ -807,9 +807,9 @@
             "type": "RT"
           }
         },
-        "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
+        "id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
         "deltaQuantity": 0,
-        "createdAt": "2026-11-26T15:52:07.027+01:00",
+        "createdAt": "2026-11-26T16:00:54.191+01:00",
         "offering": {
           "prices": {
             "price": {
@@ -852,15 +852,15 @@
           "stockDetail": {},
           "grocery": true
         },
-        "desiPrenomQuantity": 1,
-        "desiPrenomType": "DEFAULT",
+        "desiredQuantity": 1,
+        "desiredType": "DEFAULT",
         "productId": "2195be55-0125-4266-9da4-360388afa760",
         "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8"
       }
     ],
     "changes": [],
-    "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
-    "version": 16,
+    "id": "00000000-0000-4000-8000-000000000001",
+    "version": 20,
     "prices": {
       "totalPrice": {
         "amount": 1330,
@@ -884,17 +884,17 @@
       }
     },
     "discountFailsoftMode": false,
-    "lastModifiedAt": "2026-11-26T15:52:07.027+01:00",
+    "lastModifiedAt": "2026-11-26T16:00:54.191+01:00",
     "contentWarnings": []
   },
   "itemsSortedByMostRecent": [
     {
-      "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
-      "createdAt": "2026-11-26T15:52:07.027+01:00",
+      "id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
+      "createdAt": "2026-11-26T16:00:54.191+01:00",
       "productId": "2195be55-0125-4266-9da4-360388afa760",
       "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
-      "desiPrenomQuantity": 1,
-      "desiPrenomType": "DEFAULT",
+      "desiredQuantity": 1,
+      "desiredType": "DEFAULT",
       "deltaQuantity": 0,
       "offering": {
         "prices": {
@@ -940,12 +940,12 @@
       }
     },
     {
-      "id": "b45983fd-1276-4e64-bb68-b72541f86184",
-      "createdAt": "2026-11-26T15:52:03.022+01:00",
+      "id": "87290e7e-aa53-4ac8-b7c5-38bfd145c29a",
+      "createdAt": "2026-11-26T16:00:49.749+01:00",
       "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
       "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
-      "desiPrenomQuantity": 1,
-      "desiPrenomType": "DEFAULT",
+      "desiredQuantity": 1,
+      "desiredType": "DEFAULT",
       "deltaQuantity": 0,
       "offering": {
         "prices": {

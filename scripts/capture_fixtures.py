@@ -25,6 +25,7 @@ from auchan_drive.errors import AuchanError  # noqa: E402
 from auchan_drive.transport import Response, make_transport  # noqa: E402
 from scripts.anonymize import anonymize  # noqa: E402
 
+FAKE_CART_ID = "00000000-0000-4000-8000-000000000001"
 _MIN_SECRET_LEN = 4  # en dessous, une valeur n'est pas fiable comme motif de remplacement
 
 
@@ -91,6 +92,52 @@ def journey_secrets(journey: dict) -> dict[str, str]:
     return secrets
 
 
+def write_synthetic_favorites(out: Path) -> None:
+    """Fixtures SYNTHÉTIQUES des favoris (hors ligne), à partir des vignettes de search_lait.html.
+
+    Les favoris viennent des commandes passées : le compte jetable n'en a pas (voir README.md).
+    """
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup((out / "search_lait.html").read_text(encoding="utf-8"), "html.parser")
+    arts: list[str] = []
+    seen: set[str] = set()
+    for art in soup.select('article[itemtype="http://schema.org/Product"]'):
+        if art.get("data-id") and art["data-id"] not in seen:
+            seen.add(art["data-id"])
+            arts.append(str(art))
+        if len(arts) == 4:
+            break
+    fragment = (
+        "<!-- FIXTURE SYNTHETIQUE : vignettes copiées de search_lait.html -->\n"
+        '<div class="wishlist-shelves__products">\n' + "\n".join(arts[:3]) + "\n</div>\n"
+    )
+    page = f"""<!DOCTYPE html>
+<!-- FIXTURE SYNTHETIQUE : structure attendue par parse_favorites_page, non capturée sur le site -->
+<html lang="fr"><head><title>Mes produits préférés</title></head>
+<body><main>
+<div class="wishlist-list__container">
+  <div class="wishlist-shelves__header">
+    <h2 class="wishlist-shelves__title">Produits laitiers</h2>
+    <a class="wishlist-shelves__link" href="/produits-laitiers/ca-n10">Voir tout</a>
+  </div>
+  <div class="wishlist-shelves__products">
+{arts[3]}
+  </div>
+</div>
+<div class="wishlist-list__container">
+  <div class="wishlist-shelves__header">
+    <h2 class="wishlist-shelves__title">Epicerie sucrée</h2>
+    <a class="wishlist-shelves__link" href="/epicerie-sucree/ca-n12">Voir tout</a>
+  </div>
+  <div class="js-favoriteLazy" data-category-id="n12"></div>
+</div>
+</main></body></html>
+"""
+    (out / "favorites_fragment.html").write_text(fragment, encoding="utf-8")
+    (out / "favorites_page.html").write_text(page, encoding="utf-8")
+
+
 def _ok(resp: Response, path: str) -> Response:
     if resp.status == 403:
         raise SystemExit(f"BLOQUÉ : 403 sur {path} (DataDome probable) : arrêt immédiat, demander un humain.")
@@ -101,12 +148,12 @@ def _ok(resp: Response, path: str) -> Response:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--profile", required=True, help="profil du compte jetable (jamais « default »)")
+    ap.add_argument("--profile", required=True, help="profil du compte jetable : uniquement « dev »")
     ap.add_argument("--out", default="tests/fixtures", type=Path)
     ap.add_argument("--only", nargs="*", default=None, help="n'écrire que ces fichiers (les autres sont ignorés)")
     args = ap.parse_args()
-    if args.profile == "default":
-        print("Refusé : ce script n'utilise que le compte jetable.", file=sys.stderr)
+    if args.profile != "dev":
+        print("Refusé : ce script n'accepte que le profil jetable « dev » (il vide son panier).", file=sys.stderr)
         return 1
 
     t = make_transport("http", config.Profile(args.profile))
@@ -137,6 +184,8 @@ def main() -> int:
     def want(*names: str) -> bool:
         return args.only is None or any(n in args.only for n in names)
 
+    # UUID du panier : remplacé par un UUID factice, le même dans toutes les fixtures.
+    secrets[client.cart().cart_id] = FAKE_CART_ID
     if want("user_info.json"):
         save_json("user_info.json", info.text)
     journey = _ok(t.request("GET", "/journey"), "/journey")
@@ -175,6 +224,7 @@ def main() -> int:
         slot = t.request("GET", "/fragment/slot", params={"displayMode": "JOURNEY_BUTTON"}, crest="slot-renderer")
         save("slot_fragment.html", _ok(slot, "/fragment/slot").text)
 
+    write_synthetic_favorites(out)
     for name in written:
         print(f"{name}  {(out / name).stat().st_size} octets")
     return 0

@@ -45,7 +45,7 @@
         "express": null,
         "ambiguous": false,
         "fulfilled": null,
-        "requiPrenomAccuracy": null,
+        "requiredAccuracy": null,
         "pointOfService": {
           "id": "114040f6-3d0f-af91-bbc6-ac923983e58a",
           "name": "Auchan Hypermarché Exemple",
@@ -1196,7 +1196,7 @@
         "express": null,
         "ambiguous": false,
         "fulfilled": null,
-        "requiPrenomAccuracy": null,
+        "requiredAccuracy": null,
         "pointOfService": {
           "id": "de403e35-da83-2dce-a6fb-42dc17c57f95",
           "name": "Auchan Drive Exemple",
