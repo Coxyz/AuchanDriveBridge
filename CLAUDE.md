@@ -81,7 +81,7 @@ et `anon` (tests sans compte, drive de test Tolbiac, seller `335887d0-…`, maga
 ## Commandes
 
 ```bash
-uv sync
+uv sync --all-extras                   # `login`, `import-chrome` et `capture` exigent l'extra desktop (`--extra desktop`)
 uv run auchan import-chrome            # ou : uv run auchan login
 uv run auchan status | refresh | cart [--json|--raw]
 uv run auchan search "lait" [--json]   | product C1815434 [--json] [--images DIR --width 800]
