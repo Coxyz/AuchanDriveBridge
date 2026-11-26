@@ -241,3 +241,148 @@ Ouvrir le profil Playwright **connecté** et enregistrer les requêtes `www.auch
 - Aucune route de `api.auchan.fr` n'a été appelée (sonde refusée par les permissions de l'agent, voir §3).
 - Les clés publiques (`checkoutApiKey`, `xsellApiKey`, etc.) sont volontairement **absentes** de ce document : les relire à l'exécution depuis `/checkout/config/config.js` et `/xsell/config`.
 - Certains drives ne sont pas sur auchan.fr (franchise Schiever → `auchan.bi1drive.fr`, contextes Deliveroo) : voir `/journey/locator/configuration`.
+
+---
+
+## 7. Constats sur un compte connecté (24/11/2026)
+
+Testé sur un vrai compte (drive en retrait), uniquement en **HTTP pur** (httpx), sans navigateur :
+
+| Constat | Détail |
+|---|---|
+| ✅ Session sans navigateur | Les seuls cookies Keycloak de `compte.auchan.fr` (`KEYCLOAK_IDENTITY`, `KEYCLOAK_SESSION`, `KEYCLOAK_REMEMBER_ME`, `AUTH_SESSION_ID`, `KC_AUTH_SESSION_HASH`) suffisent. `GET /auth/silent-check-sso` (suivi des redirections) crée une **nouvelle** session www (`connect.sid`) connectée. Pas de mot de passe, pas de captcha, pas de JS. |
+| ✅ Drive du compte | `GET /journey` renvoie le drive enregistré sur le compte (côté serveur, pas besoin du cookie `lark-journey`). |
+| ✅ Panier du compte | `GET /cart` **sans** `cartId` renvoie le panier du compte. Ajouter et retirer par `POST /cart/update` fonctionne comme en anonyme (retrait = `desiredQuantity: 0` + `id` de la ligne). `api.auchan.fr` n'est pas nécessaire pour le panier. |
+| ⚠ Recherche redirigée | Certains mots-clés renvoient un **301** vers une page catégorie (ex. « lait demi-écrémé » → `/…/ca-n01010101?redirect_keywords=…`). Ces pages contiennent les mêmes vignettes : il faut suivre les redirections. |
+| ✅ Chrome dédié sans mot de passe | Copier les cookies Keycloak dans le profil Playwright, puis naviguer vers `/auth/login/2F` : Keycloak renvoie aussitôt vers le site, connecté. |
+| ✅ DataDome | Aucun blocage sur environ 40 requêtes connectées, avec 1,2 à 2,5 s entre deux requêtes. |
+
+Toujours à établir : durée de vie réelle de la session Keycloak « Se souvenir de moi »
+(rejouer `auchan refresh` à J+1, J+7…), routes de créneaux, commandes et favoris (`auchan capture`).
+
+---
+
+## 8. Routes capturées en navigation connectée (24/11/2026)
+
+Deux captures (`auchan capture`), 436 requêtes, toutes en 200 ou 201, **aucun blocage DataDome**.
+Jetons et clés étaient masqués dans les fichiers de capture. Rien de personnel n'est repris ici.
+
+### Créneaux
+
+| Besoin | Route | Effet de bord | Notes |
+|---|---|---|---|
+| **Prochain créneau** | `GET /fragment/slot?displayMode=JOURNEY_BUTTON&loading=false` | aucun | Fragment HTML (en-têtes crest), contient « Dès <jour> <heure> ». Idéal pour Home Assistant. |
+| Liste des créneaux | `GET /slot/days/21?displayMode&orderUuid&consignmentId` | aucun, mais exige un **brouillon** | HTML ; `orderUuid` et `consignmentId` viennent du brouillon de commande. |
+| Réservations en cours | `GET api…/checkout/v1/slots/reservations` | aucun | Liste (vide sans réservation). |
+| Réserver | `PUT api…/checkout/v1/orders/{orderId}/delivery/{consignmentId}/slots/reservation` | **réserve** | Vu dans le JS, **volontairement non testé**. |
+
+### Checkout (préparation seulement, jamais le paiement)
+
+| Route | Effet de bord | Notes |
+|---|---|---|
+| `GET api…/checkout/v1/carts/mine?consentId` | aucun | Panier vu par le checkout : `items`, `sections`, `prices`, `earliestDeliveryDate`, `invalidSlots`, `unfitItems`, `coupons`, `version`… |
+| `PATCH api…/checkout/v1/carts/{cartId}` (corps `{}`) | recalcul | Envoyé au passage en checkout. |
+| `POST api…/checkout/v1/orders` | **crée un brouillon** | Corps : instantané du panier checkout (`id`, `version`, `prices`, `consentId`, `sessionId`, `origin: "LARK"`, `timeZone`, `customerLanguage`, `discountFailsoftMode`). Réponse 201 `{id, callbackUrl}`. C'est ce que fait « Valider mon panier ». |
+| `GET api…/checkout/v1/orders/{orderId}` et `…/status` | aucun | `state: "DRAFT"`, `draft: true`, `consignments`, `payments`, `toBePayed`… ; statut `UP_TO_DATE`. |
+
+**En-têtes `api.auchan.fr`** : `Accept`, `Authorization: Bearer <token>`, `Client-ID`, `X-Gravitee-Api-Key`.
+Le jeton se trouve dans `GET /auth/user-info` (champs `token` et `expiry`) une fois connecté. La clé
+Gravitee est publique, servie par la configuration du site : ne jamais la coder en dur.
+
+> Constat : entrer dans le checkout crée un **brouillon de commande** (`DRAFT`) côté Auchan.
+> Il ne déclenche aucun paiement et ne réserve aucun créneau, mais c'est un effet de bord.
+> Dans l'API du POC, tout ce qui crée un brouillon doit être une action explicite, jamais une lecture.
+
+### Favoris, listes, compte, fidélité
+
+| Besoin | Route | Format |
+|---|---|---|
+| Favoris (page) | `GET /client/mes-produits-preferes` | HTML |
+| Favoris par rayon | `GET /wishlist/ajax/category/{nodeId}?activeContexts&newFav` (ex. `n10`, `n12`, `n13`) | Fragment HTML avec les mêmes vignettes produit que la recherche : `parse_search` réutilisable |
+| Favoris (carrousels) | `GET /wishlist/fragment/carousel/cart`, `GET /wishlist/fragment/save-for-later` | Fragment HTML |
+| Ajouter à une liste | `/wishlist/modal/add-to-list?productId=` (d'après `/wishlist/ajax/configuration`) | Modale HTML |
+| Listes de courses | `GET /client/mes-listes-de-courses` | HTML |
+| Compte | `GET /client/accueil` (+ `/current-order`, `/customer-infos`, `/loyalty-infos`), `GET /customer/async/orders/count`, `GET /customer/async/withdrawal` | HTML |
+| Fidélité | `GET /fidelite/accueil`, `GET /loyalty/async/account/menu-inner`, `GET api…/checkout/v1/loyalty/cards`, `GET api…/checkout/v1/configuration/loyalty` | HTML / JSON |
+| Coupons | `GET /coupon/config` → `api.auchan.fr/lark-coupon/coupons/v1` ; `GET /fragment/coupon/markup?productIdsCallOrigins` | JSON / HTML |
+| Substitutions (rupture) | `GET api…/xsell/v0/substitutions/availability?productIds&activeContexts` | JSON |
+| Rayons | pages `/…/ca-{id}`, pagination `GET /search-infinite?categoryId&page&shopContext…`, sous-rayons `GET /navigation/sub-levels?navigationNodeId` | HTML |
+
+### Pas encore capturé
+
+- **Historique des commandes** (`/client/mes-commandes`) : utile pour apprendre « lait → tel produit ».
+- **Réservation de créneau et paiement** : volontairement non testés.
+- **Détail HTML des créneaux** : tronqué dans ces captures. La capture garde désormais le HTML
+  complet de `/slot/`, `/fragment/slot` et `/wishlist/`.
+
+---
+
+## 9. Fiche produit, favoris, fidélité, images (lecture seule, testé connecté le 24/11/2026)
+
+Tout est en **HTTP pur**, sans effet de bord. Ce sont des pages HTML : la recherche n'a trouvé
+aucune API produit JSON côté www.
+
+### Fiche produit : `GET /{slug}/pr-{ref}`
+
+- `GET /pr-C1815434` (sans slug) redirige (301) vers l'URL complète : la référence suffit.
+- Bloc principal `.productWrapper` (schema.org `Product`) :
+  - nom : `meta[itemprop=name]`, marque : `[itemprop=brand]`, prix : `meta[itemprop=price]`,
+    disponibilité : `meta[itemprop=availability]` ;
+  - prix au kg ou au L : texte de `.product-price__container` ; contenance : `.product-attribute` ;
+  - note : `meta[itemprop=ratingValue]` et `[itemprop=reviewCount]`.
+- **Identifiants** : `productId` = `.product-gallery[data-id]` ; **EAN** = `[data-flix-ean]` ;
+  `[data-product-ref]` et `[data-product-sku]`.
+- **Offre et stock dans le drive** : `.quantity-selector[data-product-id="<productId>"]`
+  (`data-offer-id`, `data-seller-id`, `data-stock`, `data-delivery-channel`). Il faut cibler le
+  `productId` : la page contient d'autres vignettes (« Vous pourriez aussi aimer »).
+- **Fil d'Ariane** : `[itemprop=itemListElement] [itemprop=name]`.
+- **Sections** : `.product-description__block` → `h2.product-description__title` (Description,
+  Caractéristiques…). Chaque caractéristique est dans `.product-description__feature-wrapper`
+  → `h3.product-description__feature-title`, puis :
+  - des valeurs simples (`.product-description__feature-value`) ;
+  - ou des paires dans `.product-description__feature-group-wrapper`
+    (`.product-description__feature-label` + valeurs).
+  - Le site répète parfois le libellé dans la valeur (« Ingrédients : Ingrédients : … ») : à retirer.
+- **Nutrition** : `table.nutritionals__table` → lignes (nutriment, pour 100 g|ml, % des apports).
+  Absente pour les produits frais.
+
+### Images
+
+- Galerie : `.product-gallery`. Les vignettes de recherche et de favoris portent aussi l'image.
+- Il y a en pratique **une photo par produit**. Le JSON du panier liste 22 entrées, mais c'est la
+  même image en différentes tailles.
+- CDN public : `https://cdn.auchan.fr/media/<mediaId>/B2CD/`.
+  - Sans paramètre : JPEG d'origine.
+  - `?width=W&height=W&fit=pad&quality=90&format=jpg` : JPEG redimensionné.
+  - `format=rw` : WebP.
+
+### Favoris : « Mes produits préférés »
+
+- `GET /client/mes-produits-preferes` : un `.wishlist-list__container` par rayon. On y trouve :
+  - le titre (`.wishlist-shelves__title`) et le lien `/ca-nXX` ;
+  - pour les premiers rayons, les vignettes directement dans la page ;
+  - pour les suivants, un `div.js-favoriteLazy[data-category-id=nXX]` chargé en différé.
+- Rayon différé : `GET /wishlist/ajax/category/{nXX}?activeContexts=…&newFav=true`, avec les en-têtes
+  `Accept: application/crest` et `X-Crest-Renderer: wishlist-renderer`. On obtient les mêmes
+  vignettes que la recherche.
+- `activeContexts` se construit depuis `GET /journey` : les contextes triés et séparés par une
+  virgule ; chacun est `TYPE--{sellerId}__{CANAUX triés, séparés par __}`, ou `TYPE` seul s'il n'a
+  pas de vendeur. Ex. : `GROCERY--{id}__PICK_UP,ONLINE,STORE--{id}__PICK_UP__SELF`.
+
+### Fidélité (Waaoh!)
+
+| Route | En-têtes | Contenu |
+|---|---|---|
+| `GET /client/accueil/loyalty-infos` | crest `customer-renderer` | Cagnotte (`.t-myLoyalty__amount`), date « Ma cagnotte au … », n° de carte |
+| `GET /loyalty/async/account/menu-inner?cacheBuster=<ts>` | crest `loyalty-renderer` | Cagnotte (version courte) |
+| `GET /fidelite/accueil` | – | Échéance (« Jusqu'au … »), bons (`.vouchers-summary` : nombre à activer, économie possible), défis (`.challenges-card` : cagnotte défis, progression « n / m », date de fin) |
+
+> La page fidélité contient aussi des actions (supprimer ou changer de carte) : le POC ne fait
+> que lire.
+
+### Panier brut
+
+La réponse de `GET /cart` (`cart.items[].product`) contient pour chaque ligne :
+`brand`, `eans`, `flags`, `flaps`, `images`, `name`, `purchasingStructure`, `references`
+(types `CUG_ADR`, `CUG_ARF`, `CUG`, `REF_BO_ARF`, `REF_FO_ARF`, `CUI`), `sellingStructure`
+(rayons, avec leurs noms) et `type`.

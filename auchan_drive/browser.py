@@ -56,6 +56,54 @@ def open_context(profile: config.Profile, headless: bool = False):
     return pw, ctx
 
 
+_USER_INFO_JS = """async () => {
+  try {
+    const r = await fetch('/auth/user-info', {headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'include'});
+    return r.ok ? !!(await r.json()).authenticated : false;
+  } catch (e) { return false; }
+}"""
+
+
+def _keycloak_cookies(profile: config.Profile) -> list[dict]:
+    try:
+        with open(profile.storage_file, encoding="utf-8") as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        return []
+    cookies = []
+    for c in state.get("cookies", []):
+        if c["domain"].lstrip(".") != "compte.auchan.fr":
+            continue
+        item = {k: c[k] for k in ("name", "value", "domain", "path") if k in c}
+        item.update(httpOnly=bool(c.get("httpOnly")), secure=bool(c.get("secure")), sameSite=c.get("sameSite") or "Lax")
+        if c.get("expires") and c["expires"] > 0:
+            item["expires"] = c["expires"]
+        cookies.append(item)
+    return cookies
+
+
+def sign_in_with_saved_session(ctx, page, profile: config.Profile) -> bool:
+    """Connecte le Chrome dédié sans mot de passe grâce aux cookies Keycloak du profil.
+
+    On copie les cookies de compte.auchan.fr (session « Se souvenir de moi »), puis on passe
+    par /auth/login/ : Keycloak reconnaît la session et renvoie aussitôt vers le site, connecté.
+    Renvoie True si la page est connectée à la fin.
+    """
+    page.goto(config.BASE_URL + "/", wait_until="domcontentloaded")
+    if page.evaluate(_USER_INFO_JS):
+        return True
+    cookies = _keycloak_cookies(profile)
+    if not cookies:
+        return False
+    ctx.add_cookies(cookies)
+    page.goto(config.BASE_URL + "/auth/login/2F", wait_until="domcontentloaded")
+    if not page.url.startswith(config.BASE_URL):
+        # Keycloak affiche le formulaire : sa session a expiré, il faut un humain.
+        print("La session Keycloak a expiré : connecte-toi dans la fenêtre Chrome.", file=sys.stderr)
+        return False
+    return bool(page.evaluate(_USER_INFO_JS))
+
+
 def _auchan_page(ctx):
     return next((p for p in ctx.pages if p.url.startswith(config.BASE_URL)), None)
 
@@ -128,6 +176,7 @@ _SKIP_PATH_PREFIXES = ("/tracking/", "/kamino/tracking", "/constructor/", "/csp/
 _DROP_REQ_HEADERS = {"cookie", "user-agent", "referer", "accept-language", "accept-encoding", "connection", "host", "origin"}
 _MASK_REQ_HEADERS = {"authorization", "x-gravitee-api-key", "x-datadome-clientid"}
 _KEEP_RESP_HEADERS = {"content-type", "location", "x-datadome", "cache-control"}
+_FULL_HTML_PREFIXES = ("/slot/", "/fragment/slot", "/wishlist/", "/client/mes-produits-preferes", "/client/mes-listes")
 
 
 _SECRET_KEY_RE = re.compile(r"token|password|secret|api[-_]?key", re.I)
@@ -188,7 +237,12 @@ def _record(response) -> dict | None:
     if 200 <= response.status < 300 and host != "compte.auchan.fr":
         try:
             text = redact(response.text())  # masquer AVANT de tronquer (le JSON doit rester entier)
-            limit = 50000 if "json" in ctype else 3000
+            if "json" in ctype:
+                limit = 300_000
+            elif parts.path.startswith(_FULL_HTML_PREFIXES):
+                limit = 300_000  # pages à analyser plus tard (créneaux, favoris)
+            else:
+                limit = 3000
             body = text[:limit]
         except Exception:  # redirections, corps déjà libéré…
             body = None
@@ -232,11 +286,13 @@ def capture(profile: config.Profile, out: Path | None = None) -> Path:
     ctx.on("response", on_response)
     try:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto(config.BASE_URL + "/", wait_until="domcontentloaded")
+        connected = sign_in_with_saved_session(ctx, page, profile)
         print(
             f"\nCapture en cours → {out}\n"
-            "Navigue normalement : choix du créneau, panier, commandes passées, favoris,\n"
-            "fidélité… Ferme la fenêtre Chrome (ou Ctrl+C) pour terminer.\n"
+            f"Connexion : {'oui (session du profil réutilisée)' if connected else 'non — connecte-toi dans la fenêtre'}\n"
+            "Navigue normalement : créneaux, panier, commandes passées, favoris, fidélité…\n"
+            "Ne valide aucune commande et ne réserve aucun créneau.\n"
+            "Ferme la fenêtre Chrome (ou Ctrl+C) pour terminer.\n"
         )
         while ctx.pages:
             try:

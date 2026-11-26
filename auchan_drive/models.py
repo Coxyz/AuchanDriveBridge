@@ -61,6 +61,56 @@ class Product:
     stock: int | None
     reference: str | None  # ex. C1815434 (dans l'URL /…/pr-C1815434)
     url: str | None
+    image: str | None = None  # image d'origine sur le CDN (voir parsing.image_url pour la taille)
+
+
+@dataclass
+class ProductDetails:
+    """Tout ce que la fiche produit expose (page /{slug}/pr-{ref})."""
+
+    product_id: str
+    reference: str | None
+    sku: str | None
+    ean: str | None
+    url: str
+    name: str
+    brand: str | None
+    packaging: str | None
+    price: Money | None
+    unit_price: str | None
+    available: bool
+    stock: int | None
+    offer_id: str | None
+    seller_id: str | None
+    rating: float | None
+    review_count: int | None
+    breadcrumb: list[str]
+    images: list[str]  # URLs d'origine (JPEG pleine résolution)
+    description: str | None
+    sections: dict[str, dict[str, str]]  # {"Caractéristiques": {"Ingrédients": "…", "Origine": "…"}}
+    nutrition: list[dict[str, str]]  # [{"nutriment": "Glucides", "pour_100": "4,8 g", "ajr": ""}]
+
+
+@dataclass
+class FavoriteShelf:
+    """Un rayon de la page « Mes produits préférés »."""
+
+    name: str
+    node_id: str | None  # ex. n12
+    products: list[Product]
+
+
+@dataclass
+class Loyalty:
+    balance: Money | None  # cagnotte Waaoh!
+    balance_date: str | None  # « au 21/11/2026 »
+    expires: str | None  # « Jusqu'au 31/01/28 »
+    card_number_masked: str | None
+    vouchers_to_activate: int | None
+    vouchers_savings: Money | None
+    challenges_balance: Money | None
+    challenges_progress: str | None  # ex. « 0 / 10 »
+    challenges_until: str | None
 
 
 @dataclass(frozen=True)

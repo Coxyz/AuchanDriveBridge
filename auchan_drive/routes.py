@@ -27,9 +27,16 @@ def _keys(raw: str | None) -> list[str]:
     try:
         data = json.loads(raw)
     except ValueError:
+        if raw.lstrip()[:1] in ("{", "["):
+            # JSON tronqué par la capture : ne SURTOUT pas le découper comme un formulaire
+            # (des valeurs personnelles se retrouveraient dans le catalogue).
+            return ["(JSON tronqué)"]
+        if "=" not in raw or "<" in raw:
+            return []
         return sorted({k for k, _ in parse_qsl(raw, keep_blank_values=True)})[:15]
     if isinstance(data, dict):
-        return sorted(data.keys())[:15]
+        # Les clés peuvent être des identifiants (ex. dict indexé par productId) : on les généralise.
+        return sorted({"{uuid}" if _UUID_RE.fullmatch(k) else k for k in data.keys()})[:15]
     if isinstance(data, list):
         return ["[liste]"]
     return []

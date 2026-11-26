@@ -19,6 +19,7 @@ import time
 import urllib.parse
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from http.cookiejar import Cookie
 from typing import Any
 
 import httpx
@@ -78,6 +79,30 @@ def check_datadome(resp: Response) -> None:
     raise DataDomeChallenge(resp.status, url)
 
 
+def _to_cookiejar(c: dict) -> Cookie:
+    """Cookie au format storage_state (Playwright) → cookiejar, en gardant l'expiration."""
+    domain = c["domain"]
+    expires = c.get("expires")
+    return Cookie(
+        version=0,
+        name=c["name"],
+        value=c["value"],
+        port=None,
+        port_specified=False,
+        domain=domain,
+        domain_specified=domain.startswith("."),
+        domain_initial_dot=domain.startswith("."),
+        path=c.get("path") or "/",
+        path_specified=True,
+        secure=bool(c.get("secure")),
+        expires=int(expires) if expires and expires > 0 else None,
+        discard=False,
+        comment=None,
+        comment_url=None,
+        rest={"HttpOnly": None} if c.get("httpOnly") else {},
+    )
+
+
 def _load_json(path) -> dict | None:
     try:
         with open(path, encoding="utf-8") as f:
@@ -105,14 +130,19 @@ class Transport(ABC):
         form: dict[str, Any] | None = None,
         accept_json: bool = True,
         follow_redirects: bool = False,
+        crest: str | None = None,
     ) -> Response:
+        """`crest="wishlist-renderer"` : fragment HTML du site (sinon il répond 404)."""
         self.pacer.wait()
-        headers = {
-            "Accept": "application/json"
-            if accept_json
-            else "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        }
-        if accept_json:
+        if crest:
+            headers = {"Accept": "application/crest", "X-Crest-Renderer": crest, "X-Requested-With": "XMLHttpRequest"}
+        else:
+            headers = {
+                "Accept": "application/json"
+                if accept_json
+                else "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            }
+        if accept_json and not crest:
             # Les appels AJAX du site envoient cet en-tête ; on fait pareil.
             headers["X-Requested-With"] = "XMLHttpRequest"
         body: str | None = None
@@ -178,7 +208,7 @@ class HttpTransport(Transport):
         )
         state = _load_json(profile.storage_file) or {}
         for c in state.get("cookies", []):
-            self.client.cookies.set(c["name"], c["value"], domain=c["domain"], path=c.get("path", "/"))
+            self.client.cookies.jar.set_cookie(_to_cookiejar(c))
 
     def _send(self, method, url, headers, body, follow_redirects):
         r = self.client.request(method, url, headers=headers, content=body, follow_redirects=follow_redirects)
@@ -232,11 +262,12 @@ class BrowserTransport(Transport):
 
     def __init__(self, profile: config.Profile, verbose: bool = False, headless: bool = False):
         super().__init__(profile, verbose)
-        from .browser import open_context
+        from .browser import open_context, sign_in_with_saved_session
 
         self._pw, self.context = open_context(profile, headless=headless)
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
-        self.page.goto(config.BASE_URL + "/", wait_until="domcontentloaded")
+        # Connecte le Chrome dédié avec les cookies Keycloak du profil (sans mot de passe).
+        sign_in_with_saved_session(self.context, self.page, profile)
 
     def _send(self, method, url, headers, body, follow_redirects):
         d = self.page.evaluate(_FETCH_JS, {"method": method, "url": url, "headers": headers, "body": body})

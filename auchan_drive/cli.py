@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from . import config
@@ -51,8 +53,101 @@ def cmd_refresh(client: AuchanClient, args) -> int:
     return 0 if ok else 2
 
 
+def _dump(obj) -> None:
+    print(json.dumps(obj if isinstance(obj, (list, dict)) else asdict(obj), ensure_ascii=False, indent=1, default=str))
+
+
+def cmd_product(client: AuchanClient, args) -> int:
+    p = client.product(args.ref)
+    if args.json:
+        _dump(p)
+    else:
+        print(f"{p.brand or ''} {p.name} — {p.packaging or ''}".strip())
+        print(f"  Prix       : {p.price or '?'}{' (' + p.unit_price + ')' if p.unit_price else ''} — {'en stock' if p.available else 'indisponible'} (stock {p.stock})")
+        print(f"  Réf/EAN    : {p.reference} / {p.ean} — productId {p.product_id} — offerId {p.offer_id}")
+        print(f"  Rayon      : {' › '.join(p.breadcrumb[1:-1]) or '?'}")
+        print(f"  Note       : {p.rating if p.rating is not None else '?'} / 5 ({p.review_count or 0} avis)")
+        print(f"  Images     : {len(p.images)}")
+        for url in p.images:
+            print(f"     {url}")
+        if p.description:
+            print(f"\nDescription :\n  {p.description}")
+        for section, features in p.sections.items():
+            print(f"\n{section} :")
+            for key, value in features.items():
+                print(f"  • {key} : {value}")
+        if p.nutrition:
+            print("\nValeurs nutritionnelles (pour 100 g|ml) :")
+            for row in p.nutrition:
+                print(f"  {row['nutriment']:32} {row['pour_100']:>10} {row['ajr']}")
+    if args.images:
+        saved = download_images(p, args.images, args.width)
+        print(f"\n{len(saved)} image(s) enregistrée(s) dans {args.images}", file=sys.stderr if args.json else sys.stdout)
+    return 0
+
+
+def download_images(p, directory: Path, width: int | None) -> list[Path]:
+    """Télécharge les images du produit (CDN public cdn.auchan.fr, sans cookies)."""
+    import httpx
+
+    from .parsing import _MEDIA_RE, image_url
+
+    directory.mkdir(parents=True, exist_ok=True)
+    saved = []
+    with httpx.Client(timeout=30, headers={"User-Agent": config.DEFAULT_UA}) as http:
+        for index, url in enumerate(p.images, start=1):
+            media = _MEDIA_RE.search(url).group(1)
+            resp = http.get(image_url(media, width) if width else url)
+            resp.raise_for_status()
+            ext = ".webp" if "webp" in resp.headers.get("content-type", "") else ".jpg"
+            path = directory / f"{p.reference or p.product_id}-{index}{ext}"
+            path.write_bytes(resp.content)
+            saved.append(path)
+            time.sleep(0.3)
+    return saved
+
+
+def cmd_favorites(client: AuchanClient, args) -> int:
+    _session(client)
+    shelves = client.favorites()
+    if args.json:
+        _dump([asdict(s) for s in shelves])
+        return 0
+    total = sum(len(s.products) for s in shelves)
+    print(f"{total} produits préférés dans {len(shelves)} rayons")
+    for shelf in shelves:
+        print(f"\n{shelf.name} ({len(shelf.products)})")
+        for p in shelf.products:
+            flag = "✓" if p.available else "✗"
+            print(f"  {flag} {p.brand or ''} {p.name} — {p.packaging or ''} — {p.price or '?'}  [ref {p.reference}]")
+    return 0
+
+
+def cmd_loyalty(client: AuchanClient, args) -> int:
+    _session(client)
+    loyalty = client.loyalty(full=not args.quick)
+    if args.json:
+        _dump(loyalty)
+        return 0
+    print(f"Cagnotte Waaoh! : {loyalty.balance or '?'}" + (f" (au {loyalty.balance_date})" if loyalty.balance_date else ""))
+    if loyalty.expires:
+        print(f"Valable jusqu'au : {loyalty.expires}")
+    print(f"Carte           : {loyalty.card_number_masked or '?'}")
+    if loyalty.vouchers_to_activate is not None:
+        print(f"Bons à activer  : {loyalty.vouchers_to_activate} (pour économiser {loyalty.vouchers_savings or '?'})")
+    if loyalty.challenges_progress is not None:
+        print(
+            f"Défis Waaoh!    : {loyalty.challenges_progress}, cagnotte défis {loyalty.challenges_balance or '?'}"
+            + (f", jusqu'au {loyalty.challenges_until}" if loyalty.challenges_until else "")
+        )
+    return 0
+
+
 def cmd_search(client: AuchanClient, args) -> int:
     products = client.search(args.text)
+    if args.json:
+        _dump([asdict(p) for p in products[: args.limit]])
+        return 0 if products else 1
     if not products:
         print("Aucun produit.")
         return 1
@@ -69,7 +164,14 @@ def cmd_search(client: AuchanClient, args) -> int:
 
 
 def cmd_cart(client: AuchanClient, args) -> int:
+    _session(client)
     cart = client.cart()
+    if args.raw:
+        _dump(client.last_cart_raw)
+        return 0
+    if args.json:
+        _dump(cart)
+        return 0
     print(f"Panier {cart.cart_id} (version {cart.version}) — total {cart.total or '?'}")
     for line in cart.lines:
         warn = "" if line.actual == line.desired else f"  ⚠ demandé {line.desired}"
@@ -79,6 +181,7 @@ def cmd_cart(client: AuchanClient, args) -> int:
 
 
 def cmd_set(client: AuchanClient, args) -> int:
+    _session(client)
     res = client.set_quantity(args.product_id, args.offer_id, args.qty, force=args.force)
     name = res.line.name if res.line else args.product_id
     print(f"{name} : demandé {res.requested}, obtenu {res.actual} — panier {res.cart.total} (version {res.cart.version})")
@@ -96,7 +199,7 @@ def cmd_set_store(client: AuchanClient, args) -> int:
 def cmd_smoke(client: AuchanClient, args) -> int:
     """Test de bout en bout : recherche → ajout → relecture → retrait, sans toucher au reste du panier."""
     started = time.monotonic()
-    info = client.user_info()
+    info = _session(client)
     print(f"• transport {client.t.name} | connexion : {'oui' if info.get('authenticated') else 'non (anonyme)'}")
     store = client.store()
     if not store:
@@ -139,6 +242,45 @@ def cmd_smoke(client: AuchanClient, args) -> int:
     return 0
 
 
+def cmd_import_chrome(profile: config.Profile, args) -> int:
+    from .chrome_import import import_session, preview
+
+    selected, profiles, names = preview(args.chrome_profile)
+    if len(profiles) > 1:
+        print("Profils Chrome avec une session auchan.fr :")
+        for p in profiles:
+            print(f"  {'→' if p is selected or p.directory == selected.directory else ' '} {p.name} ({p.directory})")
+    print(f"Profil Chrome : {selected.name} ({selected.directory})")
+    print(f"Cookies à importer ({len(names)}) : {', '.join(names)}")
+    if args.dry_run:
+        print("\n(--dry-run : rien n'a été lu dans le trousseau ni écrit.)")
+        return 0
+    print("\nmacOS va demander l'accès à « Chrome Safe Storage » : clique sur « Autoriser ».")
+    result = import_session(profile, args.chrome_profile)
+    print(f"Cookies Keycloak importés dans {profile.storage_file} (droits 600).")
+    if not result.remember_me:
+        print(
+            "⚠ Pas de cookie KEYCLOAK_REMEMBER_ME : la session ne se renouvellera peut-être pas seule.\n"
+            "  Pour une session durable, déconnecte-toi puis reconnecte-toi dans Chrome en cochant\n"
+            "  « Se souvenir de moi », et relance cette commande."
+        )
+    # Le POC se crée sa propre session www (SSO silencieux), indépendante de celle de ton Chrome.
+    with make_transport("http", profile, verbose=args.verbose) as transport:
+        client = AuchanClient(transport)
+        if not client.refresh_session() or not client.user_info().get("authenticated"):
+            raise NotAuthenticated("le SSO silencieux a refusé les cookies importés : reconnecte-toi dans Chrome")
+    print("Session du POC créée (indépendante de ton Chrome). Ensuite : uv run auchan status")
+    return 0
+
+
+def _session(client: AuchanClient) -> dict:
+    """Profil déjà connecté : renouvelle la session si besoin (SSO silencieux) au lieu de
+    continuer en anonyme sur un autre panier. Profil anonyme : simple lecture de l'état."""
+    if client.t.profile.meta_file.exists():
+        return client.ensure_session(require_auth=True)
+    return client.user_info()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="auchan", description="POC : piloter son compte Auchan Drive par programme.")
     parser.add_argument("--profile", default="default", help="profil de session dans state/ (défaut : default)")
@@ -147,12 +289,28 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("login", help="ouvre Chrome : connexion manuelle + choix du drive, puis exporte la session")
+    p = sub.add_parser("import-chrome", help="réutilise la session auchan.fr de ton Chrome habituel (macOS)")
+    p.add_argument("--chrome-profile", help="profil Chrome (dossier ou nom affiché) ; défaut : le plus récent")
+    p.add_argument("--dry-run", action="store_true", help="montre ce qui serait importé, sans trousseau")
     sub.add_parser("status", help="connexion, drive et panier")
     sub.add_parser("refresh", help="teste le renouvellement de session sans navigateur (SSO silencieux)")
     p = sub.add_parser("search", help="recherche de produits")
     p.add_argument("text")
     p.add_argument("--limit", type=int, default=10)
-    sub.add_parser("cart", help="contenu du panier")
+    p.add_argument("--json", action="store_true", help="toutes les données, avec l'URL de l'image")
+    p = sub.add_parser("product", help="fiche produit complète : infos, nutrition, images")
+    p.add_argument("ref", help="référence (C1815434), chemin /…/pr-C… ou URL")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--images", type=Path, metavar="DOSSIER", help="télécharge les images dans ce dossier")
+    p.add_argument("--width", type=int, help="largeur des images téléchargées (défaut : originale)")
+    p = sub.add_parser("favorites", help="« Mes produits préférés », par rayon")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("loyalty", help="cagnotte Waaoh!, bons à activer, défis")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--quick", action="store_true", help="cagnotte seule (1 requête au lieu de 2)")
+    p = sub.add_parser("cart", help="contenu du panier")
+    p.add_argument("--json", action="store_true", help="panier simplifié en JSON")
+    p.add_argument("--raw", action="store_true", help="réponse brute d'Auchan (toutes les données produit)")
     p = sub.add_parser("set", help="fixe la quantité d'un produit (0 = retirer)")
     p.add_argument("product_id")
     p.add_argument("offer_id")
@@ -180,6 +338,8 @@ def main(argv: list[str] | None = None) -> int:
 
             login(profile)
             return 0
+        if args.cmd == "import-chrome":
+            return cmd_import_chrome(profile, args)
         if args.cmd == "capture":
             from .browser import capture
             from .routes import load, summarize, to_markdown
@@ -202,6 +362,9 @@ def main(argv: list[str] | None = None) -> int:
             "status": cmd_status,
             "refresh": cmd_refresh,
             "search": cmd_search,
+            "product": cmd_product,
+            "favorites": cmd_favorites,
+            "loyalty": cmd_loyalty,
             "cart": cmd_cart,
             "set": cmd_set,
             "set-store": cmd_set_store,

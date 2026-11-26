@@ -31,7 +31,7 @@ télécharger. À défaut : `uv run playwright install chromium`.
 
 | Étape | Commande | Ce qu'on vérifie |
 |---|---|---|
-| 1. Connexion manuelle | `uv run auchan login` | Chrome s'ouvre ; tu te connectes (coche « Se souvenir de moi ») et tu choisis ton drive. La session est exportée dans `state/`. |
+| 1. Connexion | `uv run auchan import-chrome` **ou** `uv run auchan login` | Soit tu réutilises la session de ton Chrome habituel (voir plus bas), soit un Chrome dédié s'ouvre pour te connecter (coche « Se souvenir de moi ») et choisir ton drive. La session est exportée dans `state/`. |
 | 2. État | `uv run auchan status` | Connecté ? Quel drive ? Le panier est-il lisible **en HTTP pur** ? |
 | 3. Recherche | `uv run auchan search "lait demi-écrémé"` | Prix, `productId`, `offerId` et stock du drive |
 | 4. Bout en bout | `uv run auchan smoke` | Recherche, ajout ×1, relecture puis retrait. Seul un produit absent du panier est touché. |
@@ -40,6 +40,50 @@ télécharger. À défaut : `uv run playwright install chromium`.
 | 7. Durée de session | `uv run auchan refresh` (à J+1, J+7…) | Le **SSO silencieux** renouvelle-t-il la session sans mot de passe ni navigateur ? |
 | 8. Découverte | `uv run auchan capture` | Enregistre toutes les routes pendant que tu navigues : créneaux, commandes, favoris, fidélité. |
 | 9. Catalogue | `uv run auchan routes captures/*.jsonl --out docs/routes-capturees.md` | Résume les captures en tableau de routes |
+
+### Réutiliser ta session Chrome (macOS)
+
+Déjà connecté à auchan.fr dans ton Chrome habituel ? Inutile de te reconnecter :
+
+```bash
+uv run auchan import-chrome --dry-run   # montre le profil et les cookies concernés, sans rien lire de secret
+uv run auchan import-chrome             # macOS demande l'accès à « Chrome Safe Storage » : Autoriser
+uv run auchan status
+```
+
+- La commande lit **uniquement** les cookies Keycloak de `compte.auchan.fr` (la session « Se
+  souvenir de moi »). Elle les déchiffre avec la clé du trousseau et les écrit dans `state/` en
+  `0600`. Le POC se crée ensuite **sa propre** session www par le SSO silencieux.
+- La session www de ton Chrome (`connect.sid`) n'est ni copiée ni remplacée, pas plus que le
+  cookie `datadome`, lié à l'empreinte de ton Chrome.
+- `cart`, `set` et `smoke` renouvellent seuls la session expirée (SSO silencieux), au lieu de
+  continuer en anonyme sur un autre panier.
+- Le Chrome dédié (`--transport browser`, `capture`) se connecte avec ces mêmes cookies
+  Keycloak, sans mot de passe.
+- Si plusieurs profils Chrome sont connectés, le plus récent est pris par défaut :
+  `--chrome-profile "Nom"` pour choisir.
+- Sans cookie `KEYCLOAK_REMEMBER_ME`, la session ne se renouvellera probablement pas seule.
+  Reconnecte-toi alors dans Chrome en cochant « Se souvenir de moi », puis relance l'import.
+- On ne pilote pas directement ton Chrome : son profil est verrouillé tant qu'il tourne, et
+  depuis Chrome 136 l'automatisation est refusée sur le profil par défaut.
+- À lancer depuis le Terminal. Si macOS refuse l'accès au dossier de Chrome, donne au Terminal
+  l'« Accès complet au disque ».
+
+### Lecture du compte et du catalogue (aucun effet de bord)
+
+| Commande | Ce qu'elle renvoie | Requêtes |
+|---|---|---|
+| `uv run auchan product C1815434` | Fiche complète : prix, prix au kg ou au L, stock du drive, EAN, rayons, note, description, ingrédients, origine, conservation, contact, tableau nutritionnel, images | 1 |
+| `uv run auchan product C1815434 --images ./img --width 800` | La même fiche, plus les images téléchargées (JPEG ; sans `--width` : taille d'origine) | 1 + images |
+| `uv run auchan favorites` | « Mes produits préférés » par rayon : prix, disponibilité, référence, image | 1 + 1 par rayon |
+| `uv run auchan loyalty` | Cagnotte Waaoh!, échéance, bons à activer, défis (`--quick` : cagnotte seule) | 2 (1 avec `--quick`) |
+| `uv run auchan search "beurre" --json` | Résultats complets, avec l'URL de l'image | 1 |
+| `uv run auchan cart --json` / `--raw` | Panier simplifié / réponse brute d'Auchan (EAN, références, labels, rayons…) | 2 à 3 |
+
+`product` accepte une référence (`C…`), un chemin (`/…/pr-C…`) ou une URL. Toutes ces commandes
+acceptent `--json`, pratique pour Home Assistant. Images : `https://cdn.auchan.fr/media/<id>/B2CD/`
+donne l'original ; ajoute `?width=800&height=800&fit=pad&format=jpg` (ou `format=rw` pour du WebP)
+pour une version redimensionnée. Le CDN est public : pas besoin de cookies.
 
 Autres commandes : `cart`, `set <productId> <offerId> <qté>`, `set-store` (anonyme),
 `-v` pour voir chaque requête, `--profile <nom>` pour isoler une session.
