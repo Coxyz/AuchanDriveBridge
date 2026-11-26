@@ -26,6 +26,8 @@ def parse_search(html: str) -> list[Product]:
         brand = brand_el.get_text(strip=True) if brand_el else None
         full = desc.get_text(" ", strip=True) if desc else ""
         name = full[len(brand) :].strip() if brand and full.startswith(brand) else full
+        if not name:
+            continue  # vignette « fantôme » (ni nom ni prix) : pas un produit
 
         packaging_el = art.select_one(".product-attribute")
         unit_el = next(

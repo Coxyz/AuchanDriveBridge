@@ -1,5 +1,5 @@
-"""Tests de caractérisation de `auchan_drive.auchan.parsing` : ils figent le comportement ACTUEL
-(sur les fixtures anonymisées) avant le déplacement du code."""
+"""Tests de `auchan_drive.auchan.parsing` sur les fixtures anonymisées (caractérisation figée en
+Tâche 3, sauf la vignette fantôme et la fidélité sans carte, corrigées en Tâche 6)."""
 
 import pytest
 
@@ -19,8 +19,8 @@ PRODUCT_URL = "https://www.auchan.fr/x/pr-C1815434"
 
 def test_parse_search_compte_et_premier_produit(load_fixture):
     produits = parse_search(load_fixture("search_lait.html"))
-    assert len(produits) == 43
-    assert len({p.product_id for p in produits}) == 43
+    assert len(produits) == 42  # 43 vignettes distinctes, moins la vignette fantôme
+    assert len({p.product_id for p in produits}) == 42
     p = produits[0]
     assert p.product_id == "fe940762-4d98-46f6-b193-b7e7dd6ba000"
     assert p.offer_id == "03de7d5c-e479-5b05-8e60-2f4035b2636a"
@@ -45,15 +45,25 @@ def test_parse_search_dernier_produit(load_fixture):
     assert p.reference == "C1274441"
 
 
-def test_parse_search_vignette_fantome(load_fixture):
-    # caractérisation : comportement actuel, à revoir
-    # Une vignette sans nom ni prix est renvoyée comme produit indisponible (la seule de la page).
+def test_parse_search_ignore_la_vignette_fantome(load_fixture):
+    # La page contient une vignette sans nom ni prix (la seule indisponible) : elle n'est pas un produit.
     produits = parse_search(load_fixture("search_lait.html"))
-    indisponibles = [p for p in produits if not p.available]
-    assert len(indisponibles) == 1
-    assert indisponibles[0].name == ""
-    assert indisponibles[0].price is None
-    assert indisponibles[0].stock is None
+    assert all(p.name for p in produits)
+    assert "01f1e29d-56c2-1511-bf63-24654a7a99f5" not in {p.product_id for p in produits}
+    assert [p for p in produits if not p.available] == []
+
+
+def _vignette(product_id: str | None, nom: str) -> str:
+    data_id = f' data-id="{product_id}"' if product_id else ""
+    return (
+        f'<article itemtype="http://schema.org/Product"{data_id}>'
+        f'<div class="product-thumbnail__description">{nom}</div></article>'
+    )
+
+
+def test_parse_search_ignore_les_vignettes_sans_id_ou_sans_nom():
+    html = _vignette(None, "Sans id") + _vignette("a", "") + _vignette("b", "Lait") + _vignette("a", "Lait bis")
+    assert [(p.product_id, p.name) for p in parse_search(html)] == [("b", "Lait"), ("a", "Lait bis")]
 
 
 def test_parse_search_page_rayon_apres_redirection(load_fixture):
@@ -133,15 +143,33 @@ def test_parse_favorites_fragment_produits(load_fixture):
     assert produits[0].reference == "C1815434"
 
 
-def test_parse_loyalty_sans_carte_leve_schema_changed(load_fixture):
-    # caractérisation : comportement actuel, à revoir
-    # Le compte dev n'a pas de carte : au lieu d'un état « sans carte » (balance None),
-    # le parsing lève SchemaChanged, avec ou sans la page /fidelite/accueil.
+def test_parse_loyalty_sans_carte(load_fixture):
+    # Le compte dev n'a pas de carte : état « sans carte » (balance None), avec ou sans la page.
     infos = load_fixture("loyalty_infos.html")
+    for loy in (parse_loyalty(infos), parse_loyalty(infos, load_fixture("loyalty_page.html"))):
+        assert loy.balance is None
+        assert loy.balance_date is None
+        assert loy.card_number_masked is None
+        assert loy.vouchers_to_activate is None
+        assert loy.challenges_balance is None
+
+
+def test_parse_loyalty_carte_sans_montant_leve_schema_changed():
+    # Une carte est affichée mais le montant manque : on ne va pas chercher un « x,xx € » ailleurs.
+    infos = '<div class="t-myLoyalty"><p>Carte N° 1234567890123</p><p>Bon de 12,50 €</p></div>'
     with pytest.raises(SchemaChanged, match="cagnotte"):
         parse_loyalty(infos)
+
+
+def test_parse_loyalty_montant_illisible_leve_schema_changed():
+    infos = '<div class="t-myLoyalty"><p class="t-myLoyalty__amount">bientôt</p></div>'
     with pytest.raises(SchemaChanged, match="cagnotte"):
-        parse_loyalty(infos, load_fixture("loyalty_page.html"))
+        parse_loyalty(infos)
+
+
+def test_parse_loyalty_fragment_inconnu_leve_schema_changed():
+    with pytest.raises(SchemaChanged, match="fidélité"):
+        parse_loyalty("<div>" + "x" * 600 + "</div>")
 
 
 def test_parse_loyalty_avec_carte(load_fixture):
