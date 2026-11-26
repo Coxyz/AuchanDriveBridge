@@ -14,12 +14,13 @@ compte, le 24/11/2026.
 1. **Ne jamais commander, payer ni réserver de créneau.** Entrer dans le checkout crée déjà un
    brouillon de commande (`POST api…/checkout/v1/orders`) : seulement sur demande explicite.
 2. **Ne rien supprimer ni modifier de ce qui existe sur le compte** : panier, favoris, listes,
-   carte de fidélité.
+   carte de fidélité. C'est une règle de développement : elle protège le vrai compte pendant les
+   tests ; le produit, lui, fait ce que l'utilisateur demande.
 3. **Tout ajout fait pour un test** doit être noté, puis retiré à la fin. Comparer le panier
    avant et après chaque test (`uv run auchan cart`). `smoke` choisit un produit **absent** du
    panier, l'ajoute puis le retire.
 4. **Ne pas forcer l'anti-bot** (DataDome) : pas de résolution de captcha, pas de plugin
-   « stealth », garder un rythme humain (1,2 à 2,5 s entre deux requêtes). Un 403 DataDome →
+   « stealth », garder un rythme humain (0,8 à 1,5 s entre deux requêtes). Un 403 DataDome →
    s'arrêter et demander un humain.
 5. **Aucune donnée personnelle dans les fichiers versionnés** (adresse, nom, n° de carte,
    identifiants du compte, montants de cagnotte…). `state/` (cookies = accès au compte) et
@@ -71,6 +72,8 @@ docs/API.md        catalogue des routes (§1-6 anonyme, §7 connecté, §8 captu
 state/             <profil>.storage.json (cookies, 0600), <profil>.browser.json (UA), <profil>.chrome-profile/
 captures/          captures réseau JSONL (données perso, 0600)
 ```
+
+**Compte de développement** : profil `dev`, compte poubelle, usage libre sauf règles 1, 4 et 5.
 
 Profils : `default` (compte réel, session propre au POC, indépendante du Chrome de l'utilisateur)
 et `anon` (tests sans compte, drive de test Tolbiac, seller `335887d0-…`, magasin 6197).

@@ -7,9 +7,23 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28",
-    "playwright>=1.50",
     "beautifulsoup4>=4.12",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+# Outils réservés au Mac de bureau : Chrome piloté (login, capture) et import des cookies Chrome.
+desktop = [
+    "playwright>=1.50",
     "cryptography>=50.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "respx>=0.21",
+    "ruff>=0.8",
 ]
 
 [project.scripts]
@@ -21,3 +35,15 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["auchan_drive"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# Lignes longues existantes (URL, messages en français) : pas de `ruff format`, pour garder un diff lisible.
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

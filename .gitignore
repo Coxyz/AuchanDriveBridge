@@ -8,6 +8,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .serena/
+graphify-out/
 
 # ---- Modèle Python de GitHub ----
 # Byte-compiled / optimized / DLL files

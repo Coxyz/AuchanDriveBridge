@@ -123,11 +123,11 @@ def login(profile: config.Profile, timeout_s: int = 900) -> dict:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(config.BASE_URL + "/", wait_until="domcontentloaded")
         print(
-            "\nChrome est ouvert sur auchan.fr (profil dédié « %s »).\n"
+            f"\nChrome est ouvert sur auchan.fr (profil dédié « {profile.name} »).\n"
             "  1. Clique sur « Me connecter » et connecte-toi. Coche « Se souvenir de moi ».\n"
             "  2. Si un code arrive par e-mail, saisis-le.\n"
             "  3. Choisis ton drive (mode retrait).\n"
-            "Le script détecte tout seul la connexion puis le drive. Ne ferme pas la fenêtre.\n" % profile.name
+            "Le script détecte tout seul la connexion puis le drive. Ne ferme pas la fenêtre.\n"
         )
         deadline = time.monotonic() + timeout_s
         last = None
