@@ -68,8 +68,9 @@ class CartService:
     def sync(self, wanted: list[WantedItem], mappings: dict[str, Mapping]) -> SyncResult:
         """Monte le panier aux quantités voulues (jamais de baisse ni de retrait).
 
-        Panier lu une fois ; écritures groupées si possible, sinon (ou si le lot est refusé)
-        article par article, chacune sur le panier renvoyé par la précédente.
+        Panier lu une fois ; écritures groupées si possible, sinon article par article, chacune sur
+        le panier renvoyé par la précédente. Lot refusé : relecture du panier (le lot a pu passer en
+        partie), puis repli article par article sur le panier relu.
         """
         cart = self.client.cart.get()
         plan = plan_sync(cart, wanted, mappings, max_cart_cents=self.max_cart_cents)
@@ -91,15 +92,12 @@ class CartService:
         final: dict[str, PlannedItem] = {}
         for planned in todo:
             pid = _pid(planned)
-            if pid in errors:
-                final[pid] = replace(planned, status=ItemStatus.UNAVAILABLE, reason=errors[pid])
-                continue
-            line = cart.line_for(pid)
-            reached = max(line.desired, line.actual) if line is not None else 0
-            if reached >= planned.target:
+            # La quantité atteinte prime sur une erreur (ex. lot passé en partie avant l'erreur).
+            if _reached(cart, pid) >= planned.target:
                 final[pid] = replace(planned, status=ItemStatus.UPDATED, reason=None)
             else:
-                final[pid] = replace(planned, status=ItemStatus.UNAVAILABLE, reason="quantite_non_atteinte")
+                reason = errors.get(pid, "quantite_non_atteinte")
+                final[pid] = replace(planned, status=ItemStatus.UNAVAILABLE, reason=reason)
 
         items: list[PlannedItem] = []
         for planned in plan.items:
@@ -113,13 +111,31 @@ class CartService:
         return SyncResult(items, cart)
 
     def _one_by_one(self, cart: Cart, todo: list[PlannedItem], seller_id: str) -> tuple[Cart, dict[str, str]]:
+        """Une écriture par article, sur le panier renvoyé par la précédente.
+
+        Un article dont la ligne atteint (ou dépasse) déjà sa cible n'est pas écrit : jamais de baisse.
+        Une erreur sans code Auchan (panne serveur) arrête le repli : les articles restants prennent
+        la même raison, sans écritures vouées à l'échec.
+        """
         errors: dict[str, str] = {}
-        for planned in todo:
+        for index, planned in enumerate(todo):
+            if _reached(cart, _pid(planned)) >= planned.target:
+                continue
             try:
                 cart = self.client.cart.update(cart, [_item(cart, planned)], seller_id)
             except ApiError as exc:
-                errors[_pid(planned)] = exc.code or f"http_{exc.status}"  # code Auchan (ex. 99001)
+                if exc.code is None:
+                    for rest in todo[index:]:
+                        errors[_pid(rest)] = f"http_{exc.status}"
+                    break
+                errors[_pid(planned)] = exc.code  # code Auchan (ex. 99001)
         return cart, errors
+
+
+def _reached(cart: Cart, product_id: str) -> int:
+    """Quantité de la ligne dans `cart` : max(desired, actual), 0 si absente."""
+    line = cart.line_for(product_id)
+    return max(line.desired, line.actual) if line is not None else 0
 
 
 def _pid(planned: PlannedItem) -> str:

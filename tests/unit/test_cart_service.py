@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as replace_line
+
 import pytest
 
 from auchan_drive.domain.errors import AuchanError, LimitExceeded
@@ -78,6 +80,53 @@ def test_sync_repli_article_par_article():
         ("c", ItemStatus.UPDATED, None),
     ]
     assert sorted(ln.product_id for ln in result.cart.lines) == ["a", "c"]
+
+
+def test_sync_repli_apres_lot_passe_en_partie_saute_l_article_deja_atteint():
+    # Le lot applique « a » puis échoue ; une écriture unitaire de « a » échouerait aussi.
+    cart = FakeCartApi(fail_batch=True, partial_batch=1, fail_products={"a": "99001"})
+    svc, _ = service(cart)
+
+    result = svc.sync([WantedItem("a", 1), WantedItem("b", 2), WantedItem("c", 3)], mappings("a", "b", "c"))
+
+    assert cart.get_calls == 2  # lecture initiale + relecture après le lot refusé
+    assert [[u.product_id for u in call] for call in cart.update_calls[1:]] == [["b"], ["c"]]
+    assert statuses(result) == [
+        ("a", ItemStatus.UPDATED, None),
+        ("b", ItemStatus.UPDATED, None),
+        ("c", ItemStatus.UPDATED, None),
+    ]
+
+
+def test_sync_repli_ne_baisse_jamais_une_quantite_montee_entre_temps():
+    def telephone(fake: FakeCartApi) -> None:
+        # Pendant le lot refusé, l'utilisateur monte « a » à 5 et met « b » à 1 sur son téléphone.
+        fake.lines = [line("a", 5), replace_line(line("b", 1), line_id="ligne-b-telephone")]
+
+    cart = FakeCartApi(fail_batch=True, on_batch_fail=telephone)
+    svc, _ = service(cart)
+
+    result = svc.sync([WantedItem("a", 3), WantedItem("b", 2)], mappings("a", "b"))
+
+    assert cart.get_calls == 2
+    unitaires = [item for call in cart.update_calls[1:] for item in call]
+    assert [(u.product_id, u.quantity, u.line_id) for u in unitaires] == [("b", 2, "ligne-b-telephone")]
+    assert statuses(result) == [("a", ItemStatus.UPDATED, None), ("b", ItemStatus.UPDATED, None)]
+    assert result.cart.line_for("a").desired == 5
+
+
+def test_sync_repli_s_arrete_a_la_premiere_panne_serveur():
+    cart = FakeCartApi(fail_products={"a": None})  # 503 sans code Auchan
+    svc, _ = service(cart, batch=False)
+
+    result = svc.sync([WantedItem("a", 1), WantedItem("b", 2), WantedItem("c", 3)], mappings("a", "b", "c"))
+
+    assert len(cart.update_calls) == 1
+    assert statuses(result) == [
+        ("a", ItemStatus.UNAVAILABLE, "http_503"),
+        ("b", ItemStatus.UNAVAILABLE, "http_503"),
+        ("c", ItemStatus.UNAVAILABLE, "http_503"),
+    ]
 
 
 def test_sync_rien_a_faire_aucune_ecriture():

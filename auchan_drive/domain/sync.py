@@ -60,6 +60,12 @@ class PlannedItem:
 
 @dataclass
 class SyncPlan:
+    """Décision par article de la liste, dans l'ordre de première occurrence.
+
+    `items` peut contenir plusieurs `UPDATE` pour un même produit (doublons `meme_produit`, qui
+    recopient la décision de la 1re occurrence) ; `updates()` n'en garde qu'un par produit.
+    """
+
     items: list[PlannedItem]
 
     def updates(self) -> list[PlannedItem]:

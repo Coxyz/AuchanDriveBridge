@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -37,8 +38,10 @@ class FakeCartApi:
     """Panier en mémoire qui imite `CartApi` (quantités cibles, 0 = retirer).
 
     - `stock` : quantité réellement servie au plus, par produit (`actual` plafonné, `desired` gardé) ;
-    - `fail_batch` : un appel à plusieurs items lève `ApiError` (rien n'est appliqué) ;
-    - `fail_products` : un appel qui contient ce produit lève `ApiError` avec ce code Auchan.
+    - `fail_batch` : un appel à plusieurs items lève `ApiError` ; `partial_batch` = nombre d'items du lot
+      appliqués avant l'erreur (0 : rien), `on_batch_fail(fake)` est appelé juste avant de lever ;
+    - `fail_products` : un appel qui contient ce produit lève `ApiError` avec ce code Auchan, ou une
+      panne serveur sans code (HTTP 503) si la valeur est None.
     """
 
     def __init__(
@@ -48,13 +51,17 @@ class FakeCartApi:
         unit_cents: int = 100,
         stock: dict[str, int] | None = None,
         fail_batch: bool = False,
-        fail_products: dict[str, str] | None = None,
+        partial_batch: int = 0,
+        on_batch_fail: Callable[[FakeCartApi], None] | None = None,
+        fail_products: dict[str, str | None] | None = None,
     ):
         self.lines = list(lines or [])
         self.version = 1
         self.unit_cents = unit_cents
         self.stock = stock or {}
         self.fail_batch = fail_batch
+        self.partial_batch = partial_batch
+        self.on_batch_fail = on_batch_fail
         self.fail_products = fail_products or {}
         self.get_calls = 0
         self.update_calls: list[list[CartItemUpdate]] = []
@@ -74,10 +81,22 @@ class FakeCartApi:
         self.update_calls.append(list(items))
         self.seller_ids.append(seller_id)
         if self.fail_batch and len(items) > 1:
+            self._apply(items[: self.partial_batch])
+            if self.on_batch_fail is not None:
+                self.on_batch_fail(self)
             raise ApiError(500, "/cart/update", '{"message":"lot refusé"}')
         for item in items:
             if item.product_id in self.fail_products:
-                raise ApiError(400, "/cart/update", f'{{"code":"{self.fail_products[item.product_id]}"}}')
+                code = self.fail_products[item.product_id]
+                if code is None:
+                    raise ApiError(503, "/cart/update", "Service Unavailable")
+                raise ApiError(400, "/cart/update", f'{{"code":"{code}"}}')
+        self._apply(items)
+        return self._cart()
+
+    def _apply(self, items: list[CartItemUpdate]) -> None:
+        if not items:
+            return
         for item in items:
             existing = next((ln for ln in self.lines if ln.product_id == item.product_id), None)
             if existing is not None and item.line_id != existing.line_id:
@@ -88,7 +107,7 @@ class FakeCartApi:
             actual = min(item.quantity, self.stock.get(item.product_id, item.quantity))
             self.lines.append(
                 CartLine(
-                    line_id=f"ligne-{item.product_id}",
+                    line_id=existing.line_id if existing is not None else f"ligne-{item.product_id}-v{self.version}",
                     product_id=item.product_id,
                     offer_id=item.offer_id,
                     name=item.product_id,
@@ -102,7 +121,6 @@ class FakeCartApi:
                 )
             )
         self.version += 1
-        return self._cart()
 
 
 class FakeAccountApi:

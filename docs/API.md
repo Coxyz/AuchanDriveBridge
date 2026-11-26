@@ -164,9 +164,10 @@ Test sur un compte connecté (compte de test, panier vide au départ), en HTTP p
 4. Relecture : panier identique au panier de départ.
 
 **Conclusion** : l'écriture groupée est acceptée, en ajout comme en retrait
-(`config.CART_BATCH_UPDATE = True`). Le service panier envoie donc toute une synchro en un appel ; si
-Auchan refuse le lot (`ApiError`), il rejoue article par article pour isoler le fautif. Non testé : un lot
-qui mélange un article valide et un article refusé (le service suppose que tout le lot échoue).
+(`config.CART_BATCH_UPDATE = True`). Le service panier envoie donc toute une synchro en un appel. Si
+Auchan refuse le lot (`ApiError`), le service **relit le panier**, car un lot a pu passer en partie, puis
+rejoue article par article pour isoler le fautif, en sautant les articles déjà à leur cible (jamais de
+baisse). Non observé : la réponse d'Auchan à un lot qui mélange un article valide et un article refusé.
 
 ### 4.5 Créneaux de retrait
 

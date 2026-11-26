@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+
 # Codes métier renvoyés par /cart/update (lus dans /cart/config).
 CART_ERROR_CODES = {
     "99001": "produit indisponible",
@@ -40,13 +43,34 @@ class DataDomeChallenge(NeedsHuman):
         )
 
 
+_CODE_RE = re.compile(r"(?<!\d)(?:" + "|".join(CART_ERROR_CODES) + r")(?!\d)")
+
+
+def _cart_error_code(body: str) -> str | None:
+    """Code métier Auchan (CART_ERROR_CODES) d'un corps d'erreur, sinon None.
+
+    D'abord le champ JSON `code` / `errorCode` s'il existe, puis le PREMIER code isolé du texte
+    (bornes numériques : un horodatage qui contient 99001 n'en est pas un).
+    """
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        for field in ("code", "errorCode"):
+            value = str(data.get(field, ""))
+            if value in CART_ERROR_CODES:
+                return value
+    match = _CODE_RE.search(body)
+    return match.group(0) if match else None
+
+
 class ApiError(AuchanError):
     def __init__(self, status: int, path: str, body: str):
         self.status = status
         self.path = path
         self.body = body
-        # Code métier Auchan (CART_ERROR_CODES) trouvé dans le corps, sinon None.
-        self.code: str | None = next((code for code in CART_ERROR_CODES if code in body), None)
+        self.code: str | None = _cart_error_code(body)
         hint = CART_ERROR_CODES.get(self.code) if self.code else None
         super().__init__(
             f"HTTP {status} sur {path}" + (f" : {hint}" if hint else "") + f"\n{body[:300]}"
