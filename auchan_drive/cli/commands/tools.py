@@ -1,4 +1,4 @@
-"""Outils Mac, sans client Auchan : login, import-chrome, capture, routes.
+"""Outils sans client Auchan : login, import-chrome, capture, routes (Mac) et unblock.
 
 Leurs handlers reçoivent `(profile, args)` (marqués `standalone=True`) et importent `desktop` à la demande.
 """
@@ -72,6 +72,26 @@ def cmd_routes(profile: config.Profile, args) -> int:
     return 0
 
 
+def cmd_unblock(profile: config.Profile, args) -> int:
+    """Lève le blocage DataDome persistant de la passerelle. Ne touche qu'à la base : marche serveur arrêté."""
+    from ...storage.db import Database
+    from ...storage.state import StateRepo
+    from ...worker import BLOCKED_KEY
+
+    db = Database(profile.db_file)
+    try:
+        states = StateRepo(db)
+        was_blocked = states.get(BLOCKED_KEY) is not None
+        states.set(BLOCKED_KEY, None)
+    finally:
+        db.close()
+    if was_blocked:
+        print("Passerelle débloquée : redémarre `auchan serve` pour qu'elle reparte.")
+    else:
+        print("Passerelle non bloquée : rien à faire.")
+    return 0
+
+
 def add_login(sub) -> None:
     sub.add_parser(
         "login", help="ouvre Chrome : connexion manuelle + choix du drive, puis exporte la session"
@@ -96,3 +116,9 @@ def add_routes(sub) -> None:
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--out", type=Path)
     p.set_defaults(handler=cmd_routes, standalone=True)
+
+
+def add_unblock(sub) -> None:
+    sub.add_parser(
+        "unblock", help="lève le blocage DataDome de l'API (après résolution du challenge à la main)"
+    ).set_defaults(handler=cmd_unblock, standalone=True)

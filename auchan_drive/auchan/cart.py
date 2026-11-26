@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..domain.errors import ApiError, NotAuthenticated
 from ..domain.models import Cart
 from .parsing import parse_cart
 from .session import SessionApi
@@ -72,6 +73,12 @@ class CartApi:
             "reservationId": self.t.get_cookie("lark-slot"),
             "mbaAvailabilityNeeded": self.t.get_cookie("lark-reservation") is None,
         }
-        raw = read_json(self.t.request("POST", "/cart/update", json_body=body), "/cart/update")
+        resp = self.t.request("POST", "/cart/update", json_body=body)  # DataDome déjà écarté ici
+        if resp.status == 403 and ApiError(resp.status, "/cart/update", resp.text).code is None:
+            # 403 sans code métier Auchan sur une écriture = session refusée (expirée en cours de
+            # tâche). NotAuthenticated, pas ApiError : la passerelle garde la tâche en attente d'un
+            # humain au lieu de marquer chaque article `unavailable` (voir services/cart.py).
+            raise NotAuthenticated("/cart/update : écriture refusée (HTTP 403), session probablement expirée")
+        raw = read_json(resp, "/cart/update")  # 401 → NotAuthenticated
         self.last_raw = raw
         return parse_cart(raw)

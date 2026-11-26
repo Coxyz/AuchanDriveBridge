@@ -129,3 +129,27 @@ def test_search_sortie(mock_site, load_fixture, capsys):
         "  stock 22  ref C1171534"
     )
     assert len(lignes) == 2
+
+
+def test_unblock_leve_le_blocage_sans_toucher_a_auchan(tmp_path, mock_site, capsys):
+    from auchan_drive.storage.db import Database
+    from auchan_drive.storage.state import StateRepo
+
+    db = Database(tmp_path / "x.db")
+    StateRepo(db).set("blocked", '{"since": "2026-11-26T10:00:00+00:00", "reason": "datadome_http_403"}')
+    db.close()
+
+    code = main(["--profile", "x", "unblock"])
+
+    sortie = capsys.readouterr().out
+    assert code == 0
+    assert len(sortie.strip().splitlines()) == 1 and "débloqu" in sortie
+    db = Database(tmp_path / "x.db")
+    assert StateRepo(db).get("blocked") is None
+    db.close()
+    assert mock_site.calls.call_count == 0
+
+
+def test_unblock_sans_blocage(tmp_path, capsys):
+    assert main(["--profile", "x", "unblock"]) == 0
+    assert len(capsys.readouterr().out.strip().splitlines()) == 1

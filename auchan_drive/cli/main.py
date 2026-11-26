@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     tools.add_capture(sub)
     tools.add_routes(sub)
     account.add_slots(sub)
+    tools.add_unblock(sub)
     return parser
 
 

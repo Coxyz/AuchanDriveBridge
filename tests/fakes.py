@@ -13,8 +13,8 @@ from auchan_drive import config
 from auchan_drive.auchan.cart import CartItemUpdate
 from auchan_drive.auchan.client import AuchanClient
 from auchan_drive.auchan.transport import HttpTransport
-from auchan_drive.domain.errors import ApiError
-from auchan_drive.domain.models import Cart, CartLine, Money, StoreContext
+from auchan_drive.domain.errors import ApiError, NotAuthenticated
+from auchan_drive.domain.models import Cart, CartLine, FavoriteShelf, Money, Product, StoreContext
 
 CAPTCHA_URL = "https://geo.captcha-delivery.com/captcha/?initialCid=FAUX&cid=FAUX&hash=FAUX&t=fe"
 
@@ -41,7 +41,8 @@ class FakeCartApi:
     - `fail_batch` : un appel à plusieurs items lève `ApiError` ; `partial_batch` = nombre d'items du lot
       appliqués avant l'erreur (0 : rien), `on_batch_fail(fake)` est appelé juste avant de lever ;
     - `fail_products` : un appel qui contient ce produit lève `ApiError` avec ce code Auchan, ou une
-      panne serveur sans code (HTTP 503) si la valeur est None.
+      panne serveur sans code (HTTP 503) si la valeur est None ;
+    - `expire_on_update` : la prochaine écriture lève `NotAuthenticated` (session expirée en cours de tâche).
     """
 
     def __init__(
@@ -63,6 +64,7 @@ class FakeCartApi:
         self.partial_batch = partial_batch
         self.on_batch_fail = on_batch_fail
         self.fail_products = fail_products or {}
+        self.expire_on_update = False
         self.get_calls = 0
         self.update_calls: list[list[CartItemUpdate]] = []
         self.seller_ids: list[str] = []
@@ -78,6 +80,9 @@ class FakeCartApi:
     def update(self, cart: Cart, items: list[CartItemUpdate], seller_id: str) -> Cart:
         if not items:
             return cart
+        if self.expire_on_update:
+            self.expire_on_update = False
+            raise NotAuthenticated("/cart/update : connexion requise (HTTP 401)")
         self.update_calls.append(list(items))
         self.seller_ids.append(seller_id)
         if self.fail_batch and len(items) > 1:
@@ -136,12 +141,99 @@ class FakeAccountApi:
 FAKE_STORE = StoreContext("vendeur-test", "0000", "Drive de test", ["PICK_UP"], "")
 
 
-class FakeAuchanClient:
-    """`AuchanClient` en mémoire : `.cart` (`FakeCartApi`) et `.account` (`FakeAccountApi`)."""
+def fake_product(product_id: str, name: str, *, price: int | None = 199, available: bool = True) -> Product:
+    return Product(
+        product_id=product_id,
+        offer_id=f"o-{product_id}",
+        seller_id="vendeur-test",
+        name=name,
+        brand=None,
+        packaging=None,
+        price=Money(price) if price is not None else None,
+        unit_price=None,
+        available=available,
+        stock=None,
+        reference=f"C{product_id}",
+        url=None,
+    )
 
-    def __init__(self, cart: FakeCartApi | None = None, store: StoreContext | None = FAKE_STORE):
+
+class FakeCatalogApi:
+    """Recherche et favoris en mémoire ; compte les appels."""
+
+    def __init__(self, results: list[Product] | None = None, favorites: list[FavoriteShelf] | None = None):
+        self.results = list(results or [])
+        self._favorites = list(favorites or [])
+        self.search_calls: list[str] = []
+        self.favorites_calls = 0
+
+    def search(self, text: str) -> list[Product]:
+        self.search_calls.append(text)
+        return list(self.results)
+
+    def favorites(self) -> list[FavoriteShelf]:
+        self.favorites_calls += 1
+        return list(self._favorites)
+
+
+class FakeSessionApi:
+    """`ensure()` réussit si `authenticated`, sinon lève `NotAuthenticated` ; `error` : levée à la place."""
+
+    def __init__(self, authenticated: bool = True):
+        self.authenticated = authenticated
+        self.error: Exception | None = None
+        self.ensure_calls = 0
+
+    def ensure(self, require_auth: bool = True) -> dict:
+        self.ensure_calls += 1
+        if self.error is not None:
+            raise self.error
+        if not self.authenticated and require_auth:
+            raise NotAuthenticated("Session expirée (faux client)")
+        return {"authenticated": self.authenticated}
+
+    def is_authenticated(self) -> bool:
+        return self.authenticated
+
+
+class FakeTransport:
+    """Fichier de cookies simulé : `changed=True` = un autre processus l'a réécrit."""
+
+    def __init__(self):
+        self.changed = False
+        self.reload_calls = 0
+        self.reloads = 0
+        self.saves = 0
+
+    def reload_if_changed(self) -> bool:
+        self.reload_calls += 1
+        if self.changed:
+            self.changed = False
+            self.reloads += 1
+            return True
+        return False
+
+    def save(self) -> None:
+        self.saves += 1
+
+
+class FakeAuchanClient:
+    """`AuchanClient` en mémoire : `.cart`, `.account`, `.catalog`, `.session`, `.transport`."""
+
+    def __init__(
+        self,
+        cart: FakeCartApi | None = None,
+        store: StoreContext | None = FAKE_STORE,
+        *,
+        catalog: FakeCatalogApi | None = None,
+        session: FakeSessionApi | None = None,
+        transport: FakeTransport | None = None,
+    ):
         self.cart = cart or FakeCartApi()
         self.account = FakeAccountApi(store)
+        self.catalog = catalog or FakeCatalogApi()
+        self.session = session or FakeSessionApi()
+        self.transport = transport or FakeTransport()
 
 
 def make_http_client(tmp_path: Path, name: str = "test", *, avec_meta: bool = False) -> AuchanClient:

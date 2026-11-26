@@ -2,9 +2,13 @@
 
 import json
 
+import httpx
+import pytest
+
 from auchan_drive.auchan.cart import CartItemUpdate
 from auchan_drive.auchan.parsing import parse_cart
-from tests.fakes import json_response, make_http_client
+from auchan_drive.domain.errors import ApiError, DataDomeChallenge, NotAuthenticated
+from tests.fakes import CAPTCHA_URL, json_response, make_http_client
 
 LAIT_ID = "fe940762-4d98-46f6-b193-b7e7dd6ba000"
 LAIT_OFFER_ID = "03de7d5c-e479-5b05-8e60-2f4035b2636a"
@@ -73,3 +77,51 @@ def test_get_garde_la_reponse_brute(tmp_path, mock_site, load_fixture):
 
     assert len(panier.lines) == 2
     assert client.cart.last_raw == json.loads(load_fixture("cart.json"))
+
+
+# Session expirée pendant une écriture : NotAuthenticated (la passerelle garde la tâche), jamais
+# ApiError (que la synchro classerait en `unavailable`, article par article).
+
+
+@pytest.mark.parametrize(
+    "reponse",
+    [
+        httpx.Response(401, json={"message": "Unauthorized"}),
+        httpx.Response(403, json={"message": "Forbidden"}),
+        httpx.Response(403, text="Forbidden"),
+    ],
+    ids=["401", "403-json", "403-texte"],
+)
+def test_update_session_expiree_not_authenticated(tmp_path, mock_site, load_fixture, reponse):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").mock(return_value=reponse)
+    client = make_http_client(tmp_path)
+    with pytest.raises(NotAuthenticated):
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+
+
+def test_update_403_avec_code_auchan_reste_api_error(tmp_path, mock_site, load_fixture):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").respond(403, json={"code": "99001"})
+    client = make_http_client(tmp_path)
+    with pytest.raises(ApiError) as exc:
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+    assert exc.value.code == "99001"
+
+
+def test_update_403_datadome_reste_datadome(tmp_path, mock_site, load_fixture):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").respond(
+        403, headers={"x-dd-b": "1", "content-type": "application/json"}, json={"url": CAPTCHA_URL}
+    )
+    client = make_http_client(tmp_path)
+    with pytest.raises(DataDomeChallenge):
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+
+
+def test_update_400_avec_code_reste_api_error(tmp_path, mock_site, load_fixture):
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    mock_site.post("/cart/update").respond(400, json={"code": "99006"})
+    client = make_http_client(tmp_path)
+    with pytest.raises(ApiError):
+        client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)

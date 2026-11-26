@@ -207,9 +207,41 @@ class HttpTransport(Transport):
             },
             timeout=20.0,
         )
-        state = _load_json(profile.storage_file) or {}
+        self._loaded_mtime: int | None = None  # date de modification (ns) du fichier chargé
+        self._load_cookies()
+
+    # ---------- fichier de cookies partagé avec la CLI ----------
+    #
+    # `import-chrome`, `login` et `refresh` réécrivent le fichier depuis un autre processus pendant
+    # que le serveur tourne. Règle : on relit le fichier dès qu'il a changé, et on ne l'écrase jamais
+    # s'il a changé depuis notre dernier chargement (ou notre dernière écriture).
+
+    def _file_mtime(self) -> int | None:
+        try:
+            return os.stat(self.profile.storage_file).st_mtime_ns
+        except FileNotFoundError:
+            return None
+
+    def _load_cookies(self) -> None:
+        mtime = self._file_mtime()
+        state = _load_json(self.profile.storage_file) or {}
+        self.client.cookies.jar.clear()
         for c in state.get("cookies", []):
             self.client.cookies.jar.set_cookie(_to_cookiejar(c))
+        self._loaded_mtime = mtime
+
+    def reload_if_changed(self) -> bool:
+        """Relit les cookies si le fichier a changé depuis le chargement. Aucune requête réseau.
+
+        « Changé » = date de modification différente de celle de la copie chargée (pas seulement
+        plus récente : une restauration d'une ancienne copie compte aussi). Un fichier disparu ne
+        vide pas la session en mémoire.
+        """
+        mtime = self._file_mtime()
+        if mtime is None or mtime == self._loaded_mtime:
+            return False
+        self._load_cookies()
+        return True
 
     def _send(self, method, url, headers, body, follow_redirects):
         r = self.client.request(method, url, headers=headers, content=body, follow_redirects=follow_redirects)
@@ -225,6 +257,10 @@ class HttpTransport(Transport):
         self.client.cookies.set(name, value, domain=".auchan.fr", path="/")
 
     def save(self) -> None:
+        """Écrit les cookies (atomique, 0600), sauf si le fichier a changé depuis notre copie :
+        alors il fait foi, on le relit au lieu de l'écraser."""
+        if self.reload_if_changed():
+            return
         state = _load_json(self.profile.storage_file) or {"cookies": [], "origins": []}
         state["cookies"] = [
             {
@@ -240,6 +276,7 @@ class HttpTransport(Transport):
             for c in self.client.cookies.jar
         ]
         config.write_private(self.profile.storage_file, json.dumps(state, indent=1))
+        self._loaded_mtime = self._file_mtime()  # notre écriture n'est pas un changement venu d'ailleurs
 
     def close(self) -> None:
         try:
