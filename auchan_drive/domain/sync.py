@@ -6,7 +6,7 @@ Aucune I/O. Règles de sûreté : on ne baisse jamais une quantité, on ne retir
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from .limits import MAX_QTY_PER_LINE
@@ -49,7 +49,8 @@ class ItemStatus(StrEnum):
 
 @dataclass(frozen=True)
 class PlannedItem:
-    label: str
+    label: str  # libellé brut de la 1re occurrence (affichage)
+    key: str  # libellé normalisé
     status: ItemStatus
     mapping: Mapping | None
     before: int
@@ -106,26 +107,42 @@ def plan_sync(
     compte que la hausse (delta × prix unitaire).
     """
     running = _cart_total_cents(cart)
-    planned: list[PlannedItem] = []
+    entries = _merge(wanted, mappings)
 
-    for label, key, quantity in _merge(wanted, mappings):
+    # Cible maximale par produit : deux libellés liés au même produit ne font qu'une écriture.
+    group_target: dict[str, int] = {}
+    for _, key, quantity in entries:
+        mapping = mappings.get(key)
+        if mapping is not None and not mapping.stale and quantity is not None:
+            group_target[mapping.product_id] = max(group_target.get(mapping.product_id, 0), quantity)
+
+    planned: list[PlannedItem] = []
+    seen: set[str] = set()
+
+    for label, key, quantity in entries:
         mapping = mappings.get(key)
         if mapping is None or mapping.stale:
-            planned.append(PlannedItem(label, ItemStatus.NEEDS_CHOICE, mapping, 0, quantity or 0))
+            planned.append(PlannedItem(label, key, ItemStatus.NEEDS_CHOICE, mapping, 0, quantity or 1))
             continue
 
         cart_line = cart.line_for(mapping.product_id)
-        before = cart_line.actual if cart_line is not None else 0
-        target = quantity if quantity is not None else mapping.default_qty
+        actual = cart_line.actual if cart_line is not None else 0
+        # On ne baisse jamais le `desired` du site (stock limité : desired > actual).
+        current = max(cart_line.desired, actual) if cart_line is not None else 0
+        target = group_target.get(mapping.product_id, mapping.default_qty)
+        base = PlannedItem(label, key, ItemStatus.UNCHANGED, mapping, current, max(target, current))
 
-        def item(status: ItemStatus, tgt: int, reason: str | None = None, *, m=mapping, b=before, lb=label):
-            return PlannedItem(lb, status, m, b, tgt, reason)
-
-        if target <= before:
-            planned.append(item(ItemStatus.UNCHANGED, before))
+        if mapping.product_id in seen:
+            planned.append(replace(base, target=target, reason="meme_produit"))
             continue
+        seen.add(mapping.product_id)
+
+        if target <= current:
+            planned.append(base)
+            continue
+        base = replace(base, target=target)
         if target > max_qty:
-            planned.append(item(ItemStatus.REFUSED, target, "plafond_ligne"))
+            planned.append(replace(base, status=ItemStatus.REFUSED, reason="plafond_ligne"))
             continue
 
         unit = None
@@ -134,15 +151,15 @@ def plan_sync(
         elif mapping.unit_price_cents is not None:
             unit = mapping.unit_price_cents
         if unit is None or running is None:
-            planned.append(item(ItemStatus.REFUSED, target, "prix_inconnu"))
+            planned.append(replace(base, status=ItemStatus.REFUSED, reason="prix_inconnu"))
             continue
 
-        increase = (target - before) * unit
+        increase = (target - actual) * unit  # delta depuis `actual` : prudent
         if running + increase > max_cart_cents:
-            planned.append(item(ItemStatus.REFUSED, target, "plafond_montant"))
+            planned.append(replace(base, status=ItemStatus.REFUSED, reason="plafond_montant"))
             continue
 
         running += increase
-        planned.append(item(ItemStatus.UPDATE, target))
+        planned.append(replace(base, status=ItemStatus.UPDATE))
 
     return SyncPlan(planned)

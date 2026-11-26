@@ -62,10 +62,43 @@ def test_plan_sync_ne_baisse_jamais():
     assert plan.updates() == []
 
 
-def test_plan_sync_quantite_courante_est_actual():
+def test_plan_sync_ne_baisse_pas_le_desired_du_site():
+    # desired 5 (limité par le stock à 3) : voulu 4 serait une baisse du desired.
     cart = make_cart([line("lait", 3, desired=5)], total=300)
     plan = plan_sync(cart, [WantedItem("lait", 4)], mappings(mapping("lait", "lait")), max_cart_cents=MAX)
-    assert (plan.items[0].before, plan.items[0].status) == (3, ItemStatus.UPDATE)
+    assert (plan.items[0].status, plan.items[0].before, plan.items[0].target) == (ItemStatus.UNCHANGED, 5, 5)
+
+
+def test_plan_sync_monte_au_dessus_du_desired():
+    cart = make_cart([line("lait", 3, desired=5)], total=300)
+    plan = plan_sync(cart, [WantedItem("lait", 6)], mappings(mapping("lait", "lait")), max_cart_cents=MAX)
+    assert (plan.items[0].status, plan.items[0].before, plan.items[0].target) == (ItemStatus.UPDATE, 5, 6)
+
+
+def test_plan_sync_deux_libelles_meme_produit():
+    ms = mappings(
+        mapping("lait", "lait", unit_price_cents=100),
+        mapping("lait demi", "lait", unit_price_cents=100),
+    )
+    wanted = [WantedItem("lait", 2), WantedItem("Lait demi", 4)]
+    plan = plan_sync(make_cart(total=0), wanted, ms, max_cart_cents=500)
+    first, second = plan.items
+    assert (first.status, first.target) == (ItemStatus.UPDATE, 4)
+    assert (second.status, second.target, second.reason) == (ItemStatus.UNCHANGED, 4, "meme_produit")
+    assert len(plan.updates()) == 1
+
+
+def test_plan_sync_panier_vide_sans_total_vaut_zero():
+    cart = make_cart(total=None)
+    m = mapping("a", "a", unit_price_cents=800)
+    plan = plan_sync(cart, [WantedItem("a", 1)], mappings(m), max_cart_cents=MAX)
+    assert plan.items[0].status == ItemStatus.UPDATE
+
+
+def test_plan_sync_cle_normalisee_et_libelle_brut():
+    m = mapping("lait", "lait", unit_price_cents=1)
+    plan = plan_sync(make_cart(), [WantedItem(" Lait ", 1)], mappings(m), max_cart_cents=MAX)
+    assert (plan.items[0].label, plan.items[0].key) == (" Lait ", "lait")
 
 
 def test_plan_sync_libelle_inconnu():
@@ -73,6 +106,7 @@ def test_plan_sync_libelle_inconnu():
     (item,) = plan.items
     assert item.status == ItemStatus.NEEDS_CHOICE
     assert item.mapping is None
+    assert (item.before, item.target) == (0, 1)  # quantité inconnue -> 1
 
 
 def test_plan_sync_correspondance_perimee():
