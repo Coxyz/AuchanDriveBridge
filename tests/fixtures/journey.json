@@ -1,0 +1,2090 @@
+{
+  "id": "c9c7b82b-9f38-4159-971c-14ede379aefb",
+  "address": {
+    "streetNumber": null,
+    "street": null,
+    "locality": null,
+    "zipcode": "75000",
+    "city": "Ville-Exemple",
+    "country": "France"
+  },
+  "location": null,
+  "accuracy": null,
+  "activeContexts": [
+    {
+      "type": "STORE",
+      "context": {
+        "seller": {
+          "id": "56573ff6-b9f1-42ee-92e5-03e3d360ab08",
+          "name": null,
+          "type": "STORE",
+          "storeReference": {
+            "id": "32"
+          },
+          "functionalReferences": {
+            "mkpVendorId": null,
+            "storeId": "32",
+            "warehouseId": "32",
+            "warehouseUid": "56573ff6-b9f1-42ee-92e5-03e3d360ab08",
+            "assortmentId": "32",
+            "assortmentUid": "56573ff6-b9f1-42ee-92e5-03e3d360ab08",
+            "discountId": "208",
+            "pointOfSaleId": "32",
+            "opDataReferentialId": "FR_032_MAG"
+          }
+        },
+        "channels": [
+          "SELF",
+          "PICK_UP"
+        ],
+        "lastUsedDate": "2026-11-26T14:21:48.103+01:00",
+        "closed": false,
+        "address": null,
+        "location": null,
+        "accuracy": null,
+        "express": null,
+        "ambiguous": false,
+        "fulfilled": null,
+        "requiPrenomAccuracy": null,
+        "pointOfService": {
+          "id": "114040f6-3d0f-af91-bbc6-ac923983e58a",
+          "name": "Auchan Hypermarché Exemple",
+          "type": "HYPER",
+          "access": {
+            "description": null,
+            "restricted": false,
+            "securityCode": null
+          },
+          "address": {
+            "streetNumber": null,
+            "line1": "1 rue de l'Exemple",
+            "line2": null,
+            "zipcode": "75000",
+            "city": "VILLE-EXEMPLE"
+          },
+          "location": {
+            "longitude": 4.92501,
+            "latitude": 45.72279
+          },
+          "storeReference": "32",
+          "storeId": null,
+          "distance": null,
+          "restrained": false,
+          "url": "/magasins/hypermarche/auchan-hypermarche-exemple/s-114040f6-3d0f-af91-bbc6-ac923983e58a",
+          "inaugurationDate": null,
+          "closingDate": null,
+          "enabled": true,
+          "open": true,
+          "metadata": {
+            "availableInLark": "true"
+          },
+          "phones": [
+            {
+              "type": "PROFESSIONAL",
+              "nationalNumber": "04 00 00 00 00",
+              "countryCode": 33
+            }
+          ],
+          "openingSchedule": {
+            "openNow": true,
+            "periods": [
+              {
+                "open": {
+                  "day": "MONDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "MONDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "TUESDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "TUESDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "WEDNESDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "WEDNESDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "THURSDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "THURSDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "FRIDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "FRIDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "SATURDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "SATURDAY",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": {
+                  "day": "SUNDAY",
+                  "time": "08:30:00"
+                },
+                "close": {
+                  "day": "SUNDAY",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "12:30:00"
+              }
+            ],
+            "specials": [
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-04-10",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-04-10",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-18",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-18",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-29",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-29",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-07-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-07-14",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-08-15",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-08-15",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-11-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-11-01",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-11-11",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-11-11",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-03",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-12-03",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-10",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-12-10",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-17",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-12-17",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-23",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2023-12-23",
+                  "time": "21:30:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-24",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2023-12-24",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-30",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2023-12-30",
+                  "time": "21:30:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-31",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2023-12-31",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2024-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2024-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-04-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-04-01",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2024-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2024-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-05-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-09",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-05-09",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-20",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-05-20",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-07-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-07-14",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-08-15",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-08-15",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-11-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-11-01",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-11-11",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-11-11",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-12-01",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-12-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-15",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-12-15",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-22",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-12-22",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-23",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2024-12-23",
+                  "time": "21:30:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-24",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2024-12-24",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2024-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2024-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-29",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2024-12-29",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-31",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2024-12-31",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-04-21",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-04-21",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-05-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-05-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-05-29",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-05-29",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-06-09",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-06-09",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-07-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-07-14",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-08-15",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-08-15",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-11-01",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-11",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-11-11",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-30",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-11-30",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-07",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-12-07",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-12-14",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-21",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-12-21",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-23",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-23",
+                  "time": "21:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "21:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-24",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2025-12-24",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-28",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2025-12-28",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-31",
+                  "time": "07:30:00"
+                },
+                "end": {
+                  "day": "2025-12-31",
+                  "time": "18:00:00"
+                },
+                "openingTime": "07:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2026-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2026-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-04-06",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-04-06",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2026-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2026-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-05-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-05-14",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-25",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-05-25",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-07-14",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-07-14",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-08-15",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-08-15",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-11-01",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-11-01",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-11-11",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-11-11",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-11-29",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-11-29",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-06",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-12-06",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-13",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-12-13",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-20",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-12-20",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-24",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-12-24",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2026-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2026-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-27",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2026-12-27",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-12-31",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-12-31",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2027-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2027-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              }
+            ]
+          },
+          "catering": {
+            "sellerId": "a6efb6fd-97dc-4e46-97ec-0078953432f4",
+            "enabled": true,
+            "selectedDate": null
+          }
+        },
+        "deliveryZone": null,
+        "deliveryZones": [],
+        "productAvailability": null,
+        "catering": null
+      }
+    },
+    {
+      "type": "GROCERY",
+      "context": {
+        "seller": {
+          "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+          "name": null,
+          "type": "GROCERY",
+          "storeReference": {
+            "id": "929"
+          },
+          "functionalReferences": {
+            "mkpVendorId": null,
+            "storeId": "929",
+            "warehouseId": "929",
+            "warehouseUid": "e1a0de16-2bb7-4e30-b1df-934257217798",
+            "assortmentId": "929",
+            "assortmentUid": "e1a0de16-2bb7-4e30-b1df-934257217798",
+            "discountId": "929",
+            "pointOfSaleId": "929",
+            "opDataReferentialId": "FR_929_DRI"
+          }
+        },
+        "channels": [
+          "PICK_UP"
+        ],
+        "lastUsedDate": "2026-11-26T14:21:48.103+01:00",
+        "closed": false,
+        "address": null,
+        "location": null,
+        "accuracy": null,
+        "express": null,
+        "ambiguous": false,
+        "fulfilled": null,
+        "requiPrenomAccuracy": null,
+        "pointOfService": {
+          "id": "de403e35-da83-2dce-a6fb-42dc17c57f95",
+          "name": "Auchan Drive Exemple",
+          "type": "DRIVE",
+          "access": {
+            "description": null,
+            "restricted": false,
+            "securityCode": null
+          },
+          "address": {
+            "streetNumber": null,
+            "line1": "1 rue de l'Exemple",
+            "line2": null,
+            "zipcode": "75000",
+            "city": "VILLE-EXEMPLE"
+          },
+          "location": {
+            "longitude": 4.925534,
+            "latitude": 45.723229
+          },
+          "storeReference": "929",
+          "storeId": null,
+          "distance": null,
+          "restrained": false,
+          "url": "/magasins/drive/auchan-drive-exemple/s-de403e35-da83-2dce-a6fb-42dc17c57f95",
+          "inaugurationDate": null,
+          "closingDate": null,
+          "enabled": true,
+          "open": true,
+          "metadata": {
+            "availableInLark": "true"
+          },
+          "phones": [
+            {
+              "type": "PROFESSIONAL",
+              "nationalNumber": "04 00 00 00 00",
+              "countryCode": 33
+            }
+          ],
+          "openingSchedule": {
+            "openNow": true,
+            "periods": [
+              {
+                "open": {
+                  "day": "MONDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "MONDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "TUESDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "TUESDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "WEDNESDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "WEDNESDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "THURSDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "THURSDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "FRIDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "FRIDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "SATURDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "SATURDAY",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": {
+                  "day": "SUNDAY",
+                  "time": "08:00:00"
+                },
+                "close": {
+                  "day": "SUNDAY",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              }
+            ],
+            "specials": [
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-04-10",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-04-10",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-08",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-08",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-18",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-18",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-05-29",
+                  "time": "08:30:00"
+                },
+                "end": {
+                  "day": "2023-05-29",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:30:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-07-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-07-14",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-08-15",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-08-15",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-11-01",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-11-01",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-11-11",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-11-11",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-11-21",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-11-21",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-24",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-12-24",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2023-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2023-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2023-12-31",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2023-12-31",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2024-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2024-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-04-01",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-04-01",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-08",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-05-08",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-09",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-05-09",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-05-20",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-05-20",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-07-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-07-14",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-08-15",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-08-15",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-11-01",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-11-01",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-11-11",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-11-11",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-22",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-12-22",
+                  "time": "17:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "17:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-24",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-12-24",
+                  "time": "17:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "17:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2024-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2024-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-29",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-12-29",
+                  "time": "17:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "17:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2024-12-31",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2024-12-31",
+                  "time": "17:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "17:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-04-21",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-04-21",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-05-08",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-05-08",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-05-29",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-05-29",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-06-09",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-06-09",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-07-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-07-14",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-08-15",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-08-15",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-01",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-11-01",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-11",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-11-11",
+                  "time": "19:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "19:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-11-30",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-11-30",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-07",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-07",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-14",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-21",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-21",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-23",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-23",
+                  "time": "20:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-24",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-24",
+                  "time": "16:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "16:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2025-12-25",
+                  "time": null
+                },
+                "end": {
+                  "day": "2025-12-25",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-28",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-28",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2025-12-31",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2025-12-31",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2026-01-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2026-01-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-04-06",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-04-06",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": false,
+                "start": {
+                  "day": "2026-05-01",
+                  "time": null
+                },
+                "end": {
+                  "day": "2026-05-01",
+                  "time": null
+                },
+                "openingTime": null,
+                "closingTime": null
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-08",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-05-08",
+                  "time": "20:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "20:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-05-14",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-05-25",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-05-25",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-07-14",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-07-14",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-08-15",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-08-15",
+                  "time": "18:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "18:00:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-11-01",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-11-01",
+                  "time": "12:30:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "12:30:00"
+              },
+              {
+                "open": true,
+                "start": {
+                  "day": "2026-11-11",
+                  "time": "08:00:00"
+                },
+                "end": {
+                  "day": "2026-11-11",
+                  "time": "14:00:00"
+                },
+                "openingTime": "08:00:00",
+                "closingTime": "14:00:00"
+              }
+            ]
+          },
+          "catering": {
+            "sellerId": null,
+            "enabled": false,
+            "selectedDate": null
+          }
+        },
+        "deliveryZone": null,
+        "deliveryZones": [],
+        "productAvailability": null,
+        "catering": null
+      }
+    },
+    {
+      "type": "ONLINE",
+      "context": null
+    }
+  ],
+  "contextHistory": [],
+  "metadata": {}
+}

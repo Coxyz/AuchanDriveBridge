@@ -1,0 +1,11 @@
+{
+  "authenticated": true,
+  "email": "client@example.com",
+  "given_name": "Prenom",
+  "family_name": "Nom",
+  "rcw_id": "RCWID0000",
+  "token": "eyJ.MASQUE.MASQUE",
+  "expiry": 1795706001,
+  "client_id": "CLIENTID0",
+  "phone_number": "+33"
+}

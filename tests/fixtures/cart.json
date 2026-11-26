@@ -1,0 +1,994 @@
+{
+  "revisedItems": [],
+  "cart": {
+    "cart": {
+      "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
+      "items": [
+        {
+          "id": "b45983fd-1276-4e64-bb68-b72541f86184",
+          "createdAt": "2026-11-26T15:52:03.022+01:00",
+          "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+          "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+          "desiPrenomQuantity": 1,
+          "desiPrenomType": "DEFAULT",
+          "deltaQuantity": 0,
+          "offering": {
+            "prices": {
+              "price": {
+                "amount": 681,
+                "currency": "EUR"
+              },
+              "totalPrice": {
+                "amount": 571,
+                "currency": "EUR"
+              },
+              "totalOldPrice": {
+                "amount": 681,
+                "currency": "EUR"
+              },
+              "totalDiscount": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalCoupon": {
+                "amount": 110,
+                "currency": "EUR"
+              },
+              "totalLoyalty": {
+                "amount": 0,
+                "currency": "EUR"
+              }
+            },
+            "actualQuantity": 1,
+            "maxQuantity": 26,
+            "context": {
+              "seller": {
+                "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+                "name": "Drive Exemple",
+                "external": false,
+                "type": "GROCERY",
+                "caterer": false
+              },
+              "deliveryChannel": "PICK_UP"
+            },
+            "stockDetail": {},
+            "grocery": true
+          }
+        },
+        {
+          "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
+          "createdAt": "2026-11-26T15:52:07.027+01:00",
+          "productId": "2195be55-0125-4266-9da4-360388afa760",
+          "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
+          "desiPrenomQuantity": 1,
+          "desiPrenomType": "DEFAULT",
+          "deltaQuantity": 0,
+          "offering": {
+            "prices": {
+              "price": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalPrice": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalOldPrice": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalDiscount": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalCoupon": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalLoyalty": {
+                "amount": 0,
+                "currency": "EUR"
+              }
+            },
+            "actualQuantity": 1,
+            "maxQuantity": 8,
+            "context": {
+              "seller": {
+                "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+                "name": "Drive Exemple",
+                "external": false,
+                "type": "GROCERY",
+                "caterer": false
+              },
+              "deliveryChannel": "PICK_UP"
+            },
+            "stockDetail": {},
+            "grocery": true
+          }
+        }
+      ],
+      "prices": {
+        "totalPrice": {
+          "amount": 1330,
+          "currency": "EUR"
+        },
+        "totalDiscount": {
+          "amount": 0,
+          "currency": "EUR"
+        },
+        "totalLoyalty": {
+          "amount": 0,
+          "currency": "EUR"
+        },
+        "totalCoupon": {
+          "amount": 110,
+          "currency": "EUR"
+        },
+        "totalOldPrice": {
+          "amount": 1440,
+          "currency": "EUR"
+        }
+      },
+      "version": 16,
+      "lastModifiedAt": "2026-11-26T15:52:07.027+01:00",
+      "contentWarnings": [],
+      "discountFailsoftMode": false
+    },
+    "items": [
+      {
+        "cartItem": {
+          "id": "b45983fd-1276-4e64-bb68-b72541f86184",
+          "createdAt": "2026-11-26T15:52:03.022+01:00",
+          "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+          "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+          "desiPrenomQuantity": 1,
+          "desiPrenomType": "DEFAULT",
+          "deltaQuantity": 0,
+          "offering": {
+            "prices": {
+              "price": {
+                "amount": 681,
+                "currency": "EUR"
+              },
+              "totalPrice": {
+                "amount": 571,
+                "currency": "EUR"
+              },
+              "totalOldPrice": {
+                "amount": 681,
+                "currency": "EUR"
+              },
+              "totalDiscount": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalCoupon": {
+                "amount": 110,
+                "currency": "EUR"
+              },
+              "totalLoyalty": {
+                "amount": 0,
+                "currency": "EUR"
+              }
+            },
+            "actualQuantity": 1,
+            "maxQuantity": 26,
+            "context": {
+              "seller": {
+                "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+                "name": "Drive Exemple",
+                "external": false,
+                "type": "GROCERY",
+                "caterer": false
+              },
+              "deliveryChannel": "PICK_UP"
+            },
+            "stockDetail": {},
+            "grocery": true
+          }
+        },
+        "product": {
+          "id": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+          "type": "PRODUCT",
+          "name": "Vita'Vie Lait 12 vitamines",
+          "brand": {
+            "name": "LACTEL",
+            "internal": false
+          },
+          "references": [
+            {
+              "value": "323486",
+              "type": "CUG_ADR"
+            },
+            {
+              "value": "323486",
+              "type": "CUG_ARF"
+            },
+            {
+              "value": "323486",
+              "type": "CUG"
+            },
+            {
+              "value": "1815434",
+              "type": "REF_BO_ARF"
+            },
+            {
+              "value": "C1815434",
+              "type": "REF_FO_ARF"
+            },
+            {
+              "value": "S010000000413VV",
+              "type": "CUI"
+            }
+          ],
+          "purchasingStructure": {
+            "target": [
+              {
+                "name": "PRODUITS FRAIS",
+                "level": 1
+              },
+              {
+                "name": "CREMERIE",
+                "level": 2
+              },
+              {
+                "name": "CORPS GRAS OEUFS LAIT",
+                "level": 3
+              },
+              {
+                "name": "LAIT LONGUE CONSERVATION",
+                "level": 4
+              },
+              {
+                "name": "LAIT VITAMINE",
+                "level": 5
+              }
+            ]
+          },
+          "sellingStructure": {
+            "masterPath": "B2CD_ROOT/B2CD_MAIN_FOOD_SALES/n01/n0101/n01010101",
+            "structures": [
+              {
+                "id": "n01010101",
+                "name": "Lait demi-écrémé"
+              },
+              {
+                "id": "n13",
+                "name": "Eaux, jus, soda, thés glacés"
+              },
+              {
+                "id": "n0702",
+                "name": "Lait, boissons végétales"
+              },
+              {
+                "id": "n0101",
+                "name": "Laits, boissons végétales, oeufs"
+              },
+              {
+                "id": "B2CD_ROOT",
+                "name": "B2CD Root"
+              },
+              {
+                "id": "n070201",
+                "name": "Lait demi-écrémé"
+              },
+              {
+                "id": "B2CD_MAIN_FOOD_SALES",
+                "name": "Mes courses du quotidien"
+              },
+              {
+                "id": "n01",
+                "name": "Produits laitiers, oeufs, fromages"
+              }
+            ]
+          },
+          "eans": [
+            "3428271240029"
+          ],
+          "flags": [
+            "HEAVY"
+          ],
+          "flaps": [],
+          "images": [
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/",
+              "width": 0,
+              "height": 0
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=48&height=48&fit=pad",
+              "width": 48,
+              "height": 48
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=50&height=50&fit=pad",
+              "width": 50,
+              "height": 50
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=65&height=65&fit=pad",
+              "width": 65,
+              "height": 65
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=70&height=70&fit=pad",
+              "width": 70,
+              "height": 70
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=90&height=90&fit=pad",
+              "width": 90,
+              "height": 90
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=110&height=110&fit=pad",
+              "width": 110,
+              "height": 110
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=150&height=150&fit=pad",
+              "width": 150,
+              "height": 150
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=165&height=165&fit=pad",
+              "width": 165,
+              "height": 165
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=188&height=188&fit=pad",
+              "width": 188,
+              "height": 188
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=230&height=230&fit=pad",
+              "width": 230,
+              "height": 230
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=250&height=250&fit=pad",
+              "width": 250,
+              "height": 250
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=256&height=256&fit=pad",
+              "width": 256,
+              "height": 256
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=460&height=460&fit=pad",
+              "width": 460,
+              "height": 460
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=468&height=468&fit=pad",
+              "width": 468,
+              "height": 468
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=500&height=500&fit=pad",
+              "width": 500,
+              "height": 500
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=512&height=512&fit=pad",
+              "width": 512,
+              "height": 512
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=750&height=750&fit=pad",
+              "width": 750,
+              "height": 750
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=1024&height=1024&fit=pad",
+              "width": 1024,
+              "height": 1024
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=1200&height=1200&fit=pad",
+              "width": 1200,
+              "height": 1200
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=1500&height=1500&fit=pad",
+              "width": 1500,
+              "height": 1500
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=2048&height=2048&fit=pad",
+              "width": 2048,
+              "height": 2048
+            }
+          ]
+        },
+        "offer": {
+          "id": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+          "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+          "price": {
+            "amount": 681,
+            "currency": "EUR"
+          },
+          "stockDetails": [
+            {
+              "effectiveStock": true,
+              "quantity": 26,
+              "type": "RT"
+            }
+          ],
+          "context": {
+            "seller": {
+              "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+              "name": "Drive Exemple",
+              "external": false,
+              "storeReference": {
+                "id": "929"
+              },
+              "type": "GROCERY"
+            },
+            "deliveryChannel": "PICK_UP"
+          },
+          "state": "IMMEDIATE",
+          "availability": "AVAILABLE",
+          "type": "DEFAULT",
+          "valid": true,
+          "stockDetail": {
+            "effectiveStock": true,
+            "quantity": 26,
+            "type": "RT"
+          }
+        },
+        "id": "b45983fd-1276-4e64-bb68-b72541f86184",
+        "deltaQuantity": 0,
+        "createdAt": "2026-11-26T15:52:03.022+01:00",
+        "offering": {
+          "prices": {
+            "price": {
+              "amount": 681,
+              "currency": "EUR"
+            },
+            "totalPrice": {
+              "amount": 571,
+              "currency": "EUR"
+            },
+            "totalOldPrice": {
+              "amount": 681,
+              "currency": "EUR"
+            },
+            "totalDiscount": {
+              "amount": 0,
+              "currency": "EUR"
+            },
+            "totalCoupon": {
+              "amount": 110,
+              "currency": "EUR"
+            },
+            "totalLoyalty": {
+              "amount": 0,
+              "currency": "EUR"
+            }
+          },
+          "actualQuantity": 1,
+          "maxQuantity": 26,
+          "context": {
+            "seller": {
+              "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+              "name": "Drive Exemple",
+              "external": false,
+              "type": "GROCERY",
+              "caterer": false
+            },
+            "deliveryChannel": "PICK_UP"
+          },
+          "stockDetail": {},
+          "grocery": true
+        },
+        "desiPrenomQuantity": 1,
+        "desiPrenomType": "DEFAULT",
+        "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+        "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a"
+      },
+      {
+        "cartItem": {
+          "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
+          "createdAt": "2026-11-26T15:52:07.027+01:00",
+          "productId": "2195be55-0125-4266-9da4-360388afa760",
+          "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
+          "desiPrenomQuantity": 1,
+          "desiPrenomType": "DEFAULT",
+          "deltaQuantity": 0,
+          "offering": {
+            "prices": {
+              "price": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalPrice": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalOldPrice": {
+                "amount": 759,
+                "currency": "EUR"
+              },
+              "totalDiscount": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalCoupon": {
+                "amount": 0,
+                "currency": "EUR"
+              },
+              "totalLoyalty": {
+                "amount": 0,
+                "currency": "EUR"
+              }
+            },
+            "actualQuantity": 1,
+            "maxQuantity": 8,
+            "context": {
+              "seller": {
+                "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+                "name": "Drive Exemple",
+                "external": false,
+                "type": "GROCERY",
+                "caterer": false
+              },
+              "deliveryChannel": "PICK_UP"
+            },
+            "stockDetail": {},
+            "grocery": true
+          }
+        },
+        "product": {
+          "id": "2195be55-0125-4266-9da4-360388afa760",
+          "type": "PRODUCT",
+          "name": "Lait demi-écrémé UHT",
+          "brand": {
+            "name": "LACTEL",
+            "internal": false
+          },
+          "references": [
+            {
+              "value": "27332",
+              "type": "CUG_ADR"
+            },
+            {
+              "value": "27332",
+              "type": "CUG_ARF"
+            },
+            {
+              "value": "27332",
+              "type": "CUG"
+            },
+            {
+              "value": "1178046",
+              "type": "REF_BO_ARF"
+            },
+            {
+              "value": "C1178046",
+              "type": "REF_FO_ARF"
+            },
+            {
+              "value": "A0000000000000000000",
+              "type": "CUI"
+            }
+          ],
+          "purchasingStructure": {
+            "target": [
+              {
+                "name": "PRODUITS FRAIS",
+                "level": 1
+              },
+              {
+                "name": "CREMERIE",
+                "level": 2
+              },
+              {
+                "name": "CORPS GRAS OEUFS LAIT",
+                "level": 3
+              },
+              {
+                "name": "LAIT LONGUE CONSERVATION",
+                "level": 4
+              },
+              {
+                "name": "LAIT DEMI ECREME",
+                "level": 5
+              }
+            ]
+          },
+          "sellingStructure": {
+            "masterPath": "B2CD_ROOT/B2CD_MAIN_FOOD_SALES/n01/n0101/n01010101",
+            "structures": [
+              {
+                "id": "n01010101",
+                "name": "Lait demi-écrémé"
+              },
+              {
+                "id": "n13",
+                "name": "Eaux, jus, soda, thés glacés"
+              },
+              {
+                "id": "n0702",
+                "name": "Lait, boissons végétales"
+              },
+              {
+                "id": "n0101",
+                "name": "Laits, boissons végétales, oeufs"
+              },
+              {
+                "id": "B2CD_MAIN_BOUTIQUES",
+                "name": "Boutiques"
+              },
+              {
+                "id": "b1503",
+                "name": "Produits laitiers, boissons végétales"
+              },
+              {
+                "id": "b15",
+                "name": "Petit déjeuner, brunch"
+              },
+              {
+                "id": "B2CD_ROOT",
+                "name": "B2CD Root"
+              },
+              {
+                "id": "n070201",
+                "name": "Lait demi-écrémé"
+              },
+              {
+                "id": "b150301",
+                "name": "Laits"
+              },
+              {
+                "id": "B2CD_MAIN_FOOD_SALES",
+                "name": "Mes courses du quotidien"
+              },
+              {
+                "id": "n01",
+                "name": "Produits laitiers, oeufs, fromages"
+              }
+            ]
+          },
+          "eans": [
+            "3252210490110"
+          ],
+          "flags": [
+            "HEAVY"
+          ],
+          "flaps": [],
+          "images": [
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/",
+              "width": 0,
+              "height": 0
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=48&height=48&fit=pad",
+              "width": 48,
+              "height": 48
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=50&height=50&fit=pad",
+              "width": 50,
+              "height": 50
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=65&height=65&fit=pad",
+              "width": 65,
+              "height": 65
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=70&height=70&fit=pad",
+              "width": 70,
+              "height": 70
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=90&height=90&fit=pad",
+              "width": 90,
+              "height": 90
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=110&height=110&fit=pad",
+              "width": 110,
+              "height": 110
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=150&height=150&fit=pad",
+              "width": 150,
+              "height": 150
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=165&height=165&fit=pad",
+              "width": 165,
+              "height": 165
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=188&height=188&fit=pad",
+              "width": 188,
+              "height": 188
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=230&height=230&fit=pad",
+              "width": 230,
+              "height": 230
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=250&height=250&fit=pad",
+              "width": 250,
+              "height": 250
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=256&height=256&fit=pad",
+              "width": 256,
+              "height": 256
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=460&height=460&fit=pad",
+              "width": 460,
+              "height": 460
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=468&height=468&fit=pad",
+              "width": 468,
+              "height": 468
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=500&height=500&fit=pad",
+              "width": 500,
+              "height": 500
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=512&height=512&fit=pad",
+              "width": 512,
+              "height": 512
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=750&height=750&fit=pad",
+              "width": 750,
+              "height": 750
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1024&height=1024&fit=pad",
+              "width": 1024,
+              "height": 1024
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1200&height=1200&fit=pad",
+              "width": 1200,
+              "height": 1200
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=1500&height=1500&fit=pad",
+              "width": 1500,
+              "height": 1500
+            },
+            {
+              "url": "https://cdn.auchan.fr/media/A0000000000000000000PRIMARY_0x0/B2CD/?width=2048&height=2048&fit=pad",
+              "width": 2048,
+              "height": 2048
+            }
+          ]
+        },
+        "offer": {
+          "id": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
+          "productId": "2195be55-0125-4266-9da4-360388afa760",
+          "price": {
+            "amount": 759,
+            "currency": "EUR"
+          },
+          "stockDetails": [
+            {
+              "effectiveStock": true,
+              "quantity": 8,
+              "type": "RT"
+            }
+          ],
+          "context": {
+            "seller": {
+              "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+              "name": "Drive Exemple",
+              "external": false,
+              "storeReference": {
+                "id": "929"
+              },
+              "type": "GROCERY"
+            },
+            "deliveryChannel": "PICK_UP"
+          },
+          "state": "IMMEDIATE",
+          "availability": "AVAILABLE",
+          "type": "DEFAULT",
+          "valid": true,
+          "stockDetail": {
+            "effectiveStock": true,
+            "quantity": 8,
+            "type": "RT"
+          }
+        },
+        "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
+        "deltaQuantity": 0,
+        "createdAt": "2026-11-26T15:52:07.027+01:00",
+        "offering": {
+          "prices": {
+            "price": {
+              "amount": 759,
+              "currency": "EUR"
+            },
+            "totalPrice": {
+              "amount": 759,
+              "currency": "EUR"
+            },
+            "totalOldPrice": {
+              "amount": 759,
+              "currency": "EUR"
+            },
+            "totalDiscount": {
+              "amount": 0,
+              "currency": "EUR"
+            },
+            "totalCoupon": {
+              "amount": 0,
+              "currency": "EUR"
+            },
+            "totalLoyalty": {
+              "amount": 0,
+              "currency": "EUR"
+            }
+          },
+          "actualQuantity": 1,
+          "maxQuantity": 8,
+          "context": {
+            "seller": {
+              "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+              "name": "Drive Exemple",
+              "external": false,
+              "type": "GROCERY",
+              "caterer": false
+            },
+            "deliveryChannel": "PICK_UP"
+          },
+          "stockDetail": {},
+          "grocery": true
+        },
+        "desiPrenomQuantity": 1,
+        "desiPrenomType": "DEFAULT",
+        "productId": "2195be55-0125-4266-9da4-360388afa760",
+        "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8"
+      }
+    ],
+    "changes": [],
+    "id": "19f383ca-9b10-4927-9094-77cbb793a6ff",
+    "version": 16,
+    "prices": {
+      "totalPrice": {
+        "amount": 1330,
+        "currency": "EUR"
+      },
+      "totalDiscount": {
+        "amount": 0,
+        "currency": "EUR"
+      },
+      "totalLoyalty": {
+        "amount": 0,
+        "currency": "EUR"
+      },
+      "totalCoupon": {
+        "amount": 110,
+        "currency": "EUR"
+      },
+      "totalOldPrice": {
+        "amount": 1440,
+        "currency": "EUR"
+      }
+    },
+    "discountFailsoftMode": false,
+    "lastModifiedAt": "2026-11-26T15:52:07.027+01:00",
+    "contentWarnings": []
+  },
+  "itemsSortedByMostRecent": [
+    {
+      "id": "083637a9-173b-4eb7-a21c-6216dec281aa",
+      "createdAt": "2026-11-26T15:52:07.027+01:00",
+      "productId": "2195be55-0125-4266-9da4-360388afa760",
+      "offerId": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
+      "desiPrenomQuantity": 1,
+      "desiPrenomType": "DEFAULT",
+      "deltaQuantity": 0,
+      "offering": {
+        "prices": {
+          "price": {
+            "amount": 759,
+            "currency": "EUR"
+          },
+          "totalPrice": {
+            "amount": 759,
+            "currency": "EUR"
+          },
+          "totalOldPrice": {
+            "amount": 759,
+            "currency": "EUR"
+          },
+          "totalDiscount": {
+            "amount": 0,
+            "currency": "EUR"
+          },
+          "totalCoupon": {
+            "amount": 0,
+            "currency": "EUR"
+          },
+          "totalLoyalty": {
+            "amount": 0,
+            "currency": "EUR"
+          }
+        },
+        "actualQuantity": 1,
+        "maxQuantity": 8,
+        "context": {
+          "seller": {
+            "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+            "name": "Drive Exemple",
+            "external": false,
+            "type": "GROCERY",
+            "caterer": false
+          },
+          "deliveryChannel": "PICK_UP"
+        },
+        "stockDetail": {},
+        "grocery": true
+      }
+    },
+    {
+      "id": "b45983fd-1276-4e64-bb68-b72541f86184",
+      "createdAt": "2026-11-26T15:52:03.022+01:00",
+      "productId": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+      "offerId": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+      "desiPrenomQuantity": 1,
+      "desiPrenomType": "DEFAULT",
+      "deltaQuantity": 0,
+      "offering": {
+        "prices": {
+          "price": {
+            "amount": 681,
+            "currency": "EUR"
+          },
+          "totalPrice": {
+            "amount": 571,
+            "currency": "EUR"
+          },
+          "totalOldPrice": {
+            "amount": 681,
+            "currency": "EUR"
+          },
+          "totalDiscount": {
+            "amount": 0,
+            "currency": "EUR"
+          },
+          "totalCoupon": {
+            "amount": 110,
+            "currency": "EUR"
+          },
+          "totalLoyalty": {
+            "amount": 0,
+            "currency": "EUR"
+          }
+        },
+        "actualQuantity": 1,
+        "maxQuantity": 26,
+        "context": {
+          "seller": {
+            "id": "e1a0de16-2bb7-4e30-b1df-934257217798",
+            "name": "Drive Exemple",
+            "external": false,
+            "type": "GROCERY",
+            "caterer": false
+          },
+          "deliveryChannel": "PICK_UP"
+        },
+        "stockDetail": {},
+        "grocery": true
+      }
+    }
+  ]
+}
