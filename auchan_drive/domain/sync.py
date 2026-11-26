@@ -15,7 +15,8 @@ from .models import Cart
 
 def normalize_label(label: str) -> str:
     """Minuscules, sans accents, espaces réduits et rognés."""
-    decomposed = unicodedata.normalize("NFKD", label)
+    ligatures = label.replace("œ", "oe").replace("Œ", "OE").replace("æ", "ae").replace("Æ", "AE")
+    decomposed = unicodedata.normalize("NFKD", ligatures)
     sans_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
     return " ".join(sans_accents.lower().split())
 
