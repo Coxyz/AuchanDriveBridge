@@ -54,3 +54,6 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Starlette 1.x annonce le remplacement de httpx par httpx2 dans son TestClient : pas de nouvelle
+# dépendance pour autant (contrainte du projet), l'avertissement est ignoré.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

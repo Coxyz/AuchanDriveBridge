@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import os
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BASE_URL = "https://www.auchan.fr"
@@ -57,6 +58,54 @@ class Profile:
     @property
     def chrome_dir(self) -> Path:
         return self._dir / f"{self.name}.chrome-profile"
+
+
+MIN_TOKEN_LENGTH = 32
+
+
+@dataclass(frozen=True)
+class ApiSettings:
+    """Réglages du serveur d'API (`auchan serve`).
+
+    Variables d'environnement lues par `from_env()` :
+    - `AUCHAN_API_TOKENS` (obligatoire) : jetons Bearer acceptés, séparés par des virgules, chacun
+      d'au moins 32 caractères (un par client : Home Assistant, script…) ;
+    - `AUCHAN_API_PROFILE` : profil Auchan utilisé (défaut `default`) ;
+    - `AUCHAN_MAX_CART_CENTS` : montant maximal du panier, en centimes (défaut 30000, soit 300 €).
+
+    Toute valeur invalide lève `ValueError` : le serveur refuse de démarrer.
+    """
+
+    tokens: tuple[str, ...] = field(repr=False)  # jamais dans les journaux
+    host: str = "127.0.0.1"
+    port: int = 8765
+    profile: str = "default"
+    max_cart_cents: int = 30000
+
+    def __post_init__(self):
+        if not self.tokens:
+            raise ValueError("aucun jeton d'API : renseigne AUCHAN_API_TOKENS (jetons séparés par des virgules)")
+        if any(len(token) < MIN_TOKEN_LENGTH for token in self.tokens):
+            raise ValueError(
+                f"jeton d'API trop court : {MIN_TOKEN_LENGTH} caractères au moins (ex. `openssl rand -hex 32`)"
+            )
+        if self.max_cart_cents <= 0:
+            raise ValueError("AUCHAN_MAX_CART_CENTS doit être un entier positif (centimes)")
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> ApiSettings:
+        env = os.environ if environ is None else environ
+        tokens = tuple(t.strip() for t in env.get("AUCHAN_API_TOKENS", "").split(",") if t.strip())
+        raw_max = env.get("AUCHAN_MAX_CART_CENTS", "30000").strip()
+        try:
+            max_cart_cents = int(raw_max)
+        except ValueError:
+            raise ValueError(f"AUCHAN_MAX_CART_CENTS doit être un entier (centimes) : {raw_max!r}") from None
+        return cls(
+            tokens=tokens,
+            profile=env.get("AUCHAN_API_PROFILE", "").strip() or "default",
+            max_cart_cents=max_cart_cents,
+        )
 
 
 def ensure_private_dir(path: Path) -> None:

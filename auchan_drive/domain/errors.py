@@ -81,6 +81,10 @@ class ApiError(AuchanError):
         )
 
 
+class NotFound(AuchanError):
+    """La ressource demandée n'existe pas chez Auchan (ex. fiche produit en 404)."""
+
+
 class SchemaChanged(AuchanError):
     """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé."""
 

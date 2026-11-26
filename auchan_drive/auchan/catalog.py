@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from ..domain.errors import ApiError, AuchanError
+from ..domain.errors import ApiError, AuchanError, NotFound
 from ..domain.models import FavoriteShelf, Product, ProductDetails
 from .account import AccountApi
 from .parsing import parse_favorites_page, parse_product, parse_search
@@ -54,7 +54,7 @@ class CatalogApi:
         path = _product_path(ref)
         resp = self.t.request("GET", path, accept_json=False, follow_redirects=True)
         if resp.status == 404:
-            raise AuchanError(f"produit introuvable : {ref}")
+            raise NotFound(f"produit introuvable : {ref}")
         if resp.status >= 400:
             raise ApiError(resp.status, path, resp.text)
         return parse_product(resp.text, urlsplit(resp.url).path)
