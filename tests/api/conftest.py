@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import pytest
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from auchan_drive.api.app import create_app
@@ -20,7 +21,7 @@ from auchan_drive.domain.models import (
 )
 from auchan_drive.storage.db import Database
 from auchan_drive.worker import AuchanGateway
-from tests.fakes import FakeAccountApi, FakeAuchanClient, FakeCartApi, FakeCatalogApi, fake_product
+from tests.fakes import FAKE_STORE, FakeAccountApi, FakeAuchanClient, FakeCartApi, FakeCatalogApi, fake_product
 
 JETON = "j" * 40
 AUTRE_JETON = "k" * 40
@@ -78,7 +79,7 @@ class ApiCatalog(FakeCatalogApi):
 
 class ApiAccount(FakeAccountApi):
     def __init__(self):
-        super().__init__(None)
+        super().__init__(FAKE_STORE)  # magasin connu : les tâches d'écriture en ont besoin
         self.loyalty_calls = 0
         self.slot_calls = 0
         self.slot: NextSlot | None = NextSlot("Dès demain 10h", "2026-11-27T10:00")
@@ -116,6 +117,24 @@ def ligne(product_id: str, qty: int, cents: int) -> CartLine:
         unit_price=Money(cents),
         total=Money(cents * qty),
     )
+
+
+def flat_routes(routes, prefix: str = "") -> list[tuple[str, frozenset[str]]]:
+    """`(chemin complet, méthodes)` de chaque route, routeurs inclus dépliés.
+
+    Depuis FastAPI 0.16x, `app.routes` contient des `_IncludedRouter` sans `path` : il faut
+    descendre dans `original_router` et ajouter le préfixe de l'inclusion.
+    """
+    found: list[tuple[str, frozenset[str]]] = []
+    for route in routes:
+        inner = getattr(route, "original_router", None)
+        if inner is not None:
+            found += flat_routes(inner.routes, prefix + route.include_context.prefix)
+        elif isinstance(route, APIRoute):
+            found.append((prefix + route.path, frozenset(route.methods)))
+        elif getattr(route, "path", None):
+            found.append((prefix + route.path, frozenset(getattr(route, "methods", None) or ())))
+    return found
 
 
 @dataclass

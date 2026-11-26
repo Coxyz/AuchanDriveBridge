@@ -1,7 +1,11 @@
 """Application FastAPI : jeton Bearer, cache mémoire, erreurs uniformes, routes `/v1`.
 
-Pas de documentation interactive publique (`/docs`, `/openapi.json`) : seule `GET /v1/health`
-répond sans jeton.
+`/docs` (Swagger) et `/openapi.json` sont publics mais n'exposent que le schéma ; le schéma de
+sécurité Bearer y est déclaré (bouton « Authorize »). Pas de `/redoc`. Seule route de données sans
+jeton : `GET /v1/health`.
+
+Le cache du panier est invalidé quand une tâche d'écriture se termine (`on_job_done` de la
+passerelle), pas quand la route d'écriture répond : le worker écrit plus tard.
 """
 
 from __future__ import annotations
@@ -22,7 +26,8 @@ from ..worker import AuchanGateway
 from .auth import require_token
 from .cache import TTLCache
 from .errors import install_error_handlers
-from .routers import cart, favorites, health, loyalty, products, slots
+from .routers import cart, favorites, health, jobs, loyalty, mappings, products, slots
+from .routers.cart import CART_KEY
 
 
 def _build_gateway(settings: ApiSettings) -> tuple[AuchanGateway, Callable[[], None]]:
@@ -64,6 +69,7 @@ def create_app(
             yield
             return
         built, close = _build_gateway(settings)
+        built.on_job_done = invalidate_cart
         app.state.gateway = built
         built.start()
         try:
@@ -75,13 +81,20 @@ def create_app(
     app = FastAPI(
         title="AuchanDriveBridge",
         lifespan=lifespan,
-        docs_url=None,
+        docs_url="/docs",
         redoc_url=None,
-        openapi_url=None,
+        openapi_url="/openapi.json",
     )
+    cache = TTLCache(clock=clock)
+
+    def invalidate_cart(job: object) -> None:
+        cache.invalidate(CART_KEY)
+
+    if gateway is not None:
+        gateway.on_job_done = invalidate_cart
     app.state.settings = settings
     app.state.gateway = gateway
-    app.state.cache = TTLCache(clock=clock)
+    app.state.cache = cache
     app.state.clock = clock
     app.state.check_lock = threading.Lock()
     app.state.last_check = None
@@ -90,6 +103,6 @@ def create_app(
 
     protected = [Depends(require_token)]
     app.include_router(health.router, prefix="/v1")
-    for module in (products, cart, favorites, loyalty, slots):
+    for module in (products, cart, favorites, loyalty, slots, jobs, mappings):
         app.include_router(module.router, prefix="/v1", dependencies=protected)
     return app

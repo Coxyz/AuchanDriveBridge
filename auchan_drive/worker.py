@@ -52,6 +52,9 @@ BLOCKED_JOB_ERROR = "bloqué par l'anti-bot, à renvoyer"
 # à la dernière, elle passe `failed` au lieu de repartir en file (pas de boucle sans fin).
 MAX_ATTEMPTS = 3
 
+# États après lesquels la tâche ne tournera plus d'elle-même : `on_job_done` est appelé.
+DONE_STATUSES = (JobStatus.DONE, JobStatus.NEEDS_CHOICE, JobStatus.FAILED, JobStatus.BLOCKED)
+
 
 class GatewayState(StrEnum):
     OK = "ok"
@@ -111,6 +114,10 @@ class AuchanGateway:
     `client_factory` est appelée une fois, sous le verrou, au premier besoin (jamais si la passerelle
     démarre `blocked`). `poll_interval` : attente maximale du worker entre deux regards sur la file
     (et sur le fichier de cookies en `waiting_human`) ; `submit` le réveille aussitôt.
+
+    `on_job_done(job)` : appelé après chaque tâche arrivée à un état final (`done`, `needs_choice`,
+    `failed`, ou `blocked` : une synchro a pu écrire avant le blocage), HORS du verrou ; ses
+    exceptions sont journalisées et avalées. L'API s'en sert pour invalider le cache du panier.
     """
 
     def __init__(
@@ -120,8 +127,10 @@ class AuchanGateway:
         *,
         max_cart_cents: int,
         poll_interval: float = 2.0,
+        on_job_done: Callable[[Job], None] | None = None,
     ):
         self._factory = client_factory
+        self.on_job_done = on_job_done
         self._client: AuchanClient | None = None
         self._service: CartService | None = None
         self.max_cart_cents = max_cart_cents
@@ -142,6 +151,16 @@ class AuchanGateway:
             log.warning("passerelle bloquée (DataDome) au démarrage : `auchan unblock` puis redémarrage")
 
     # ---------- API publique ----------
+
+    @property
+    def jobs(self) -> JobRepo:
+        """Lecture des tâches (`GET /jobs/{id}`) : SQLite seulement, jamais Auchan."""
+        return self._jobs
+
+    @property
+    def mappings(self) -> MappingRepo:
+        """Table libellé → produit (`/mappings`) : SQLite seulement, jamais Auchan."""
+        return self._mappings
 
     def read(self, fn: Callable[[AuchanClient], T]) -> T:
         """Exécute `fn(client)` sous le verrou. Ne pas rappeler `read` depuis `fn` (verrou non réentrant).
@@ -197,7 +216,23 @@ class AuchanGateway:
         """Exécute la plus ancienne tâche `queued` ; renvoie son état final, ou None si rien n'a tourné.
 
         En `waiting_human`, ne fait rien (aucune requête) tant que le fichier de cookies n'a pas changé.
+        Une tâche arrivée à un état final déclenche `on_job_done`, une fois le verrou rendu.
         """
+        job = self._run_once_locked()
+        if job is not None and job.status in DONE_STATUSES:
+            self._notify_done(job)
+        return job
+
+    def _notify_done(self, job: Job) -> None:
+        callback = self.on_job_done
+        if callback is None:
+            return
+        try:
+            callback(job)
+        except Exception:
+            log.exception("rappel de fin de tâche %s en erreur (ignorée)", job.id)
+
+    def _run_once_locked(self) -> Job | None:
         with self._lock:
             if self.state is GatewayState.BLOCKED:
                 return None

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from auchan_drive import config
@@ -12,7 +11,7 @@ from auchan_drive.api.cache import TTLCache
 from auchan_drive.config import ApiSettings
 from auchan_drive.domain.errors import ApiError, DataDomeChallenge, NetworkError, NotAuthenticated, SchemaChanged
 from auchan_drive.worker import GatewayState
-from tests.api.conftest import AUTH, AUTRE_JETON, JETON
+from tests.api.conftest import AUTH, AUTRE_JETON, JETON, flat_routes
 
 # ---------- jeton ----------
 
@@ -64,9 +63,12 @@ def test_health_check_limite_a_une_fois_par_minute(env):
     assert env.fake.session.ensure_calls == 2
 
 
-def test_pas_de_documentation_publique(env):
-    assert env.client.get("/docs").status_code == 404
-    assert env.client.get("/openapi.json").status_code == 404
+def test_documentation_publique_sans_donnees(env):
+    # R15 : `/docs` et `/openapi.json` réactivés (schéma seulement), `/redoc` absent.
+    assert env.client.get("/docs").status_code == 200
+    assert env.client.get("/openapi.json").status_code == 200
+    assert env.client.get("/redoc").status_code == 404
+    assert env.fake.cart.get_calls == 0 and env.fake.session.ensure_calls == 0
 
 
 # ---------- réglages ----------
@@ -202,10 +204,11 @@ def test_fidelite_sans_numero_de_carte_en_clair(env):
 
 def test_creneau(env):
     body = env.client.get("/v1/slots/next", headers=AUTH).json()
-    assert body == {"stale": False, "slot": {"text": "Dès demain 10h", "starts_at": "2026-11-27T10:00"}}
+    slot = {"text": "Dès demain 10h", "starts_at": "2026-11-27T10:00"}
+    assert body == {"stale": False, "cached_at": None, "slot": slot}
     env.fake.account.slot = None
     env.horloge.t += 901
-    assert env.client.get("/v1/slots/next", headers=AUTH).json() == {"stale": False, "slot": None}
+    assert env.client.get("/v1/slots/next", headers=AUTH).json() == {"stale": False, "cached_at": None, "slot": None}
 
 
 # ---------- passerelle indisponible et erreurs ----------
@@ -301,12 +304,16 @@ def test_route_inconnue_404_au_format_commun(env):
 
 
 def test_aucune_route_de_commande(env):
-    for route in env.app.routes:
-        path = getattr(route, "path", "").lower()
-        for mot in ("checkout", "order", "payment"):
+    # Routes de l'application (routeurs inclus dépliés) ET chemins publiés par le schéma OpenAPI.
+    routes = flat_routes(env.app.routes)
+    assert ("/v1/cart/sync", frozenset({"POST"})) in routes  # le dépliage voit bien les routes /v1
+    chemins = [path for path, _ in routes] + list(env.client.get("/openapi.json").json()["paths"])
+    for path in (p.lower() for p in chemins):
+        for mot in ("checkout", "order", "commande", "payment", "paiement"):
             assert mot not in path, path
-        if isinstance(route, APIRoute) and path.startswith("/v1/slots"):
-            assert route.methods <= {"GET", "HEAD"}, (path, route.methods)
+    for path, methods in routes:
+        if path.startswith("/v1/slots"):
+            assert methods <= {"GET", "HEAD"}, (path, methods)
 
 
 # ---------- cache ----------

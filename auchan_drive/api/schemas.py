@@ -6,9 +6,17 @@ numéro masqué produit par le parseur.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Literal
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ..domain.limits import MAX_QTY_PER_LINE
 from ..domain.models import Cart, CartLine, FavoriteShelf, Loyalty, Money, NextSlot, Product, ProductDetails
+from ..domain.sync import Mapping, normalize_label
+from ..storage.jobs import Job
+
+LABEL_MAX = 80
+SYNC_MAX_ITEMS = 100
 
 
 def cents(money: Money | None) -> int | None:
@@ -20,9 +28,11 @@ class _Out(BaseModel):
 
 
 class Fresh(_Out):
-    """Toute réponse de lecture dit si elle vient d'un cache périmé (passerelle indisponible)."""
+    """Toute réponse de lecture dit si elle vient d'un cache périmé (passerelle indisponible), et
+    depuis quand elle est en cache (`cached_at`, ISO 8601 UTC ; null si lue à l'instant chez Auchan)."""
 
     stale: bool = False
+    cached_at: str | None = None
 
 
 class HealthOut(_Out):
@@ -132,6 +142,84 @@ class ErrorOut(_Out):
     detail: str
 
 
+# ---------- écritures (corps reçus) ----------
+
+
+class _In(BaseModel):
+    """Corps reçu : champ inconnu refusé (une faute de frappe ne doit pas passer en silence)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+_Id = Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class SetItemIn(_In):
+    """Quantité cible d'une ligne (0 = retirer). Au-delà du plafond par ligne, `force` est exigé."""
+
+    offer_id: _Id
+    quantity: Annotated[int, Field(strict=True, ge=0)]
+    force: Annotated[bool, Field(strict=True)] = False
+
+
+class SyncItemIn(_In):
+    label: Annotated[str, Field(min_length=1, max_length=LABEL_MAX)]
+    quantity: Annotated[int | None, Field(strict=True, ge=1)] = None
+
+    @field_validator("label")
+    @classmethod
+    def _label_non_vide(cls, value: str) -> str:
+        if not normalize_label(value):
+            raise ValueError("libellé vide")
+        return value
+
+
+class SyncIn(_In):
+    items: Annotated[list[SyncItemIn], Field(min_length=1, max_length=SYNC_MAX_ITEMS)]
+
+
+class MappingIn(_In):
+    """Un candidat renvoyé par une tâche de synchro, tel quel, plus `default_qty`."""
+
+    product_ref: Annotated[str | None, Field(max_length=100)] = None
+    product_id: _Id
+    offer_id: _Id
+    name: Annotated[str, Field(min_length=1, max_length=300)]
+    unit_price_cents: Annotated[int | None, Field(strict=True, ge=0)] = None
+    source: Literal["favorite", "search"] | None = None  # recopié du candidat, non enregistré
+    default_qty: Annotated[int, Field(strict=True, ge=1, le=MAX_QTY_PER_LINE)]
+
+
+# ---------- écritures (réponses) ----------
+
+
+class JobAcceptedOut(_Out):
+    job_id: str
+    status: str
+
+
+class JobOut(_Out):
+    id: str
+    kind: str
+    status: str
+    result: dict | None
+    error: str | None
+    created_at: str
+    updated_at: str
+    attempts: int
+
+
+class MappingOut(_Out):
+    key: str
+    product_ref: str | None
+    product_id: str
+    offer_id: str
+    name: str
+    default_qty: int
+    unit_price_cents: int | None
+    stale: bool
+
+
 # ---------- convertisseurs ----------
 
 
@@ -232,3 +320,29 @@ def loyalty_out(lo: Loyalty) -> LoyaltyOut:
 
 def next_slot_out(slot: NextSlot | None) -> NextSlotOut:
     return NextSlotOut(slot=SlotOut(text=slot.text, starts_at=slot.starts_at) if slot is not None else None)
+
+
+def job_out(job: Job) -> JobOut:
+    return JobOut(
+        id=job.id,
+        kind=job.kind,
+        status=job.status.value,
+        result=job.result,
+        error=job.error,
+        created_at=job.created_at,
+        updated_at=job.updated_at,
+        attempts=job.attempts,
+    )
+
+
+def mapping_out(m: Mapping) -> MappingOut:
+    return MappingOut(
+        key=m.label,  # `MappingRepo` renvoie le libellé normalisé
+        product_ref=m.product_ref,
+        product_id=m.product_id,
+        offer_id=m.offer_id,
+        name=m.name,
+        default_qty=m.default_qty,
+        unit_price_cents=m.unit_price_cents,
+        stale=m.stale,
+    )

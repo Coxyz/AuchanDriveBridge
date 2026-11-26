@@ -2,6 +2,10 @@
 
 Une entrée périmée n'est pas effacée : elle sert de secours (`stale: true`) quand la passerelle est
 indisponible. Le nombre d'entrées est borné (les plus anciennes partent en premier).
+
+Génération : chaque `invalidate` l'incrémente. Une lecture note la génération AVANT d'appeler Auchan
+et la passe à `set` : si une invalidation est arrivée entre-temps (tâche d'écriture terminée), la
+valeur lue, peut-être antérieure à l'écriture, n'est pas mise en cache.
 """
 
 from __future__ import annotations
@@ -27,6 +31,11 @@ class TTLCache:
         self._max = max_entries
         self._data: OrderedDict[str, tuple[Any, float]] = OrderedDict()
         self._lock = threading.Lock()
+        self._generation = 0
+
+    def generation(self) -> int:
+        with self._lock:
+            return self._generation
 
     def get(self, key: str) -> tuple[Any, bool] | None:
         """`(valeur, fraîche)` ou None si la clé est absente."""
@@ -37,15 +46,23 @@ class TTLCache:
             value, expires = entry
             return value, self._clock() < expires
 
-    def set(self, key: str, value: Any, ttl: float) -> None:
+    def set(self, key: str, value: Any, ttl: float, *, generation: int | None = None) -> bool:
+        """Met en cache ; avec `generation`, seulement si aucune invalidation n'a eu lieu depuis.
+
+        Renvoie True si la valeur a été enregistrée.
+        """
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return False
             self._data.pop(key, None)
             self._data[key] = (value, self._clock() + ttl)
             while len(self._data) > self._max:
                 self._data.popitem(last=False)
+            return True
 
     def invalidate(self, prefix: str = "") -> None:
-        """Retire les clés qui commencent par `prefix` (toutes par défaut)."""
+        """Retire les clés qui commencent par `prefix` (toutes par défaut) et change de génération."""
         with self._lock:
+            self._generation += 1
             for key in [k for k in self._data if k.startswith(prefix)]:
                 del self._data[key]
