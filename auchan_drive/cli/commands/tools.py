@@ -96,10 +96,3 @@ def add_routes(sub) -> None:
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--out", type=Path)
     p.set_defaults(handler=cmd_routes, standalone=True)
-
-
-def register(sub) -> None:
-    add_login(sub)
-    add_import_chrome(sub)
-    add_capture(sub)
-    add_routes(sub)

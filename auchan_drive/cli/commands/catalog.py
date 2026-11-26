@@ -119,9 +119,3 @@ def add_favorites(sub) -> None:
     p = sub.add_parser("favorites", help="« Mes produits préférés », par rayon")
     p.add_argument("--json", action="store_true")
     p.set_defaults(handler=cmd_favorites)
-
-
-def register(sub) -> None:
-    add_search(sub)
-    add_product(sub)
-    add_favorites(sub)

@@ -46,8 +46,3 @@ def add_set_store(sub) -> None:
     p.add_argument("--zipcode", default="")
     p.add_argument("--city", default="")
     p.set_defaults(handler=cmd_set_store)
-
-
-def register(sub) -> None:
-    add_loyalty(sub)
-    add_set_store(sub)

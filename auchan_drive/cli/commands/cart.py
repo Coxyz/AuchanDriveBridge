@@ -104,9 +104,3 @@ def add_smoke(sub) -> None:
     p = sub.add_parser("smoke", help="test de bout en bout : recherche, ajout, relecture, retrait")
     p.add_argument("--query", default="lait demi-écrémé")
     p.set_defaults(handler=cmd_smoke)
-
-
-def register(sub) -> None:
-    add_cart(sub)
-    add_set(sub)
-    add_smoke(sub)

@@ -20,7 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     # Ordre d'affichage de l'aide, inchangé depuis le module unique : les groupes s'entrelacent,
-    # d'où l'enregistrement commande par commande plutôt que `register(sub)` module par module.
+    # d'où l'enregistrement commande par commande ; cette liste est la seule source de vérité.
     tools.add_login(sub)
     tools.add_import_chrome(sub)
     session.add_status(sub)

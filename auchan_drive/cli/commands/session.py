@@ -51,8 +51,3 @@ def add_refresh(sub) -> None:
     sub.add_parser(
         "refresh", help="teste le renouvellement de session sans navigateur (SSO silencieux)"
     ).set_defaults(handler=cmd_refresh)
-
-
-def register(sub) -> None:
-    add_status(sub)
-    add_refresh(sub)
