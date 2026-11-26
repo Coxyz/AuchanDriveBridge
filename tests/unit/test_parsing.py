@@ -144,6 +144,40 @@ def test_parse_loyalty_sans_carte_leve_schema_changed(load_fixture):
         parse_loyalty(infos, load_fixture("loyalty_page.html"))
 
 
+def test_parse_loyalty_avec_carte(load_fixture):
+    # Fixtures synthétiques (le compte dev n'a pas de carte).
+    loy = parse_loyalty(load_fixture("loyalty_infos_carte.html"))
+    assert loy.balance == Money(1250, "EUR")
+    assert loy.balance_date == "21/11/2026"
+    assert loy.card_number_masked == "…0123"
+    assert loy.expires is None
+    assert loy.vouchers_to_activate is None
+    assert loy.challenges_balance is None
+
+
+def test_parse_loyalty_avec_page(load_fixture):
+    loy = parse_loyalty(load_fixture("loyalty_infos_carte.html"), load_fixture("loyalty_page_carte.html"))
+    assert loy.balance == Money(1250, "EUR")
+    assert loy.expires == "31/01/28"  # le script (Jusqu'au 01/01/99) est ignoré
+    assert loy.vouchers_to_activate == 3
+    assert loy.vouchers_savings == Money(420, "EUR")
+    assert loy.challenges_balance == Money(150, "EUR")
+    assert loy.challenges_progress == "2 / 10"
+    assert loy.challenges_until == "15/12/2026"
+
+
+def test_parse_loyalty_infos_courtes_sans_montant():
+    loy = parse_loyalty("<div>Pas de carte</div>")
+    assert loy.balance is None
+    assert loy.card_number_masked is None
+
+
+def test_parse_favorites_page_trop_grosse_sans_rayon():
+    with pytest.raises(SchemaChanged, match="aucun rayon"):
+        parse_favorites_page("<html>" + "x" * 50_001 + "</html>")
+    assert parse_favorites_page("<html></html>") == []
+
+
 def test_image_url():
     assert image_url("abc") == "https://cdn.auchan.fr/media/abc/B2CD/"
     assert image_url("abc", width=800) == (

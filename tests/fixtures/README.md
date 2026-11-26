@@ -29,3 +29,8 @@ a pas, et commander est interdit.
 - `favorites_fragment.html` : 3 vraies vignettes produit copiées de `search_lait.html`.
 
 À vérifier un jour contre le vrai HTML d'un compte qui a des favoris.
+
+`loyalty_infos_carte.html` et `loyalty_page_carte.html` sont aussi **synthétiques** : le compte jetable n'a
+pas de carte de fidélité. Ils reproduisent la structure lue par `parse_loyalty` (cagnotte, date, numéro de
+carte factice de 13 chiffres ; bons `.vouchers-summary`, défis `.challenges-card`). À vérifier contre le
+vrai HTML d'un compte avec carte.
