@@ -143,3 +143,56 @@ def test_update_400_avec_code_reste_api_error(tmp_path, mock_site, load_fixture)
     client = make_http_client(tmp_path)
     with pytest.raises(ApiError):
         client.cart.update(panier, [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 1, None)], SELLER_ID)
+
+
+@pytest.mark.parametrize(
+    ("cookies", "attendu"),
+    [
+        ({}, {"consentId": None, "reservationId": None, "mbaAvailabilityNeeded": True}),
+        (
+            {"lark-consentId": "consent-1", "lark-slot": "creneau-1", "lark-reservation": "resa-1"},
+            {"consentId": "consent-1", "reservationId": "creneau-1", "mbaAvailabilityNeeded": False},
+        ),
+    ],
+    ids=["sans_cookies", "avec_reservation"],
+)
+def test_update_corps_json_complet(tmp_path, mock_site, load_fixture, cookies, attendu):
+    """Le corps EXACT de POST /cart/update : aucune clé de plus ni de moins."""
+    panier = parse_cart(json.loads(load_fixture("cart.json")))
+    update = mock_site.post("/cart/update").mock(return_value=json_response(load_fixture("cart.json")))
+    client = make_http_client(tmp_path)
+    for nom, valeur in cookies.items():
+        client.transport.set_cookie(nom, valeur)
+
+    client.cart.update(
+        panier,
+        [CartItemUpdate(LAIT_ID, LAIT_OFFER_ID, 2, None), CartItemUpdate(UHT_ID, UHT_OFFER_ID, 0, UHT_LINE_ID)],
+        SELLER_ID,
+    )
+
+    corps = json.loads(update.calls.last.request.content)
+    assert set(corps) == {"cartId", "items", "consentId", "reservationId", "mbaAvailabilityNeeded"}
+    assert corps == {
+        "cartId": panier.cart_id,
+        "items": [
+            {
+                "productId": LAIT_ID,
+                "offerId": LAIT_OFFER_ID,
+                "sellerType": "GROCERY",
+                "desiredQuantity": 2,
+                "desiredType": "DEFAULT",
+                "sellerId": SELLER_ID,
+            },
+            {
+                "productId": UHT_ID,
+                "offerId": UHT_OFFER_ID,
+                "sellerType": "GROCERY",
+                "desiredQuantity": 0,
+                "desiredType": "DEFAULT",
+                "sellerId": SELLER_ID,
+                "id": UHT_LINE_ID,
+            },
+        ],
+        **attendu,
+    }
+    assert update.calls.last.request.headers["content-type"] == "application/json"
