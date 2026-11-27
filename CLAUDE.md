@@ -103,14 +103,14 @@ uv run auchan smoke [--query "pâtes"]  # test de bout en bout, panier inchangé
 uv run auchan capture                  # Chrome dédié connecté, enregistre les routes
 uv run auchan routes captures/*.jsonl --out <fichier hors dépôt>
 AUCHAN_API_TOKENS=<jeton ≥ 32 car.> uv run auchan --profile dev serve [--host 127.0.0.1] [--port 8765] [--allow-lan]
-uv run auchan --profile dev unblock    # lève le blocage DataDome persistant de l'API (puis relancer serve)
+uv run auchan --profile dev unblock    # lève le blocage DataDome de l'API (puis relancer serve) ; sans base : code 1
 uv run pytest -q && uv run ruff check .
 # options globales : --profile <nom>  --transport http|browser  -v
 ```
 
 `serve` : réglages de `ApiSettings.from_env()` (`AUCHAN_API_TOKENS`, `AUCHAN_API_PROFILE`,
 `AUCHAN_MAX_CART_CENTS`) ; profil : `--profile` > `AUCHAN_API_PROFILE` > `default` (les autres commandes
-ignorent la variable) ; refus de toute adresse non locale sans `--allow-lan` ;
+ignorent la variable, sauf `unblock` qui suit la même règle) ; refus de toute adresse non locale sans `--allow-lan` ;
 un seul worker ; journal d'accès maison (méthode, gabarit de route, statut ; ni chemin brut ni chaîne de requête) et aucune
 trace d'exception dans les journaux (`api/server.py`). Essai réel : lancer le serveur en tâche de fond,
 jeton dans une variable du seul processus, jamais dans un fichier versionné ; l'arrêter à la fin.
@@ -171,6 +171,9 @@ Codes de sortie : 0 ok, 1 erreur, 2 humain nécessaire (connexion), 3 blocage Da
 Fait : couche API (ancienne étape 6) — lectures avec cache, écritures en tâches 202 avec
 `Idempotency-Key`, `POST /cart/sync` et table de correspondances, file SQLite et un seul worker,
 états `waiting_human` / `blocked`, plafonds de quantité et de montant, aucune route de commande.
+Revue finale (27/11/2026) : verrou de profil entre processus, CLI refusée si `blocked`, aucun corps
+d'Auchan dans les messages, tâches et journaux, arrêt propre (tâche remise en file), au plus 10
+recherches de candidats par synchro, lectures `busy` après 2 s d'attente du verrou.
 
 ## Historique
 

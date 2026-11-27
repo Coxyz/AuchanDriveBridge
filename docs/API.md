@@ -424,7 +424,12 @@ seulement).
 - Préfixe `/v1`. `Authorization: Bearer <jeton>` exigé partout sauf `GET /v1/health` (jetons de
   `AUCHAN_API_TOKENS`, 32 caractères au moins, comparés à temps constant).
 - Une seule requête à la fois vers Auchan : lectures et tâches passent par la même passerelle
-  (`worker.py`) et le même verrou.
+  (`worker.py`) et le même verrou. Entre processus (CLI lancée à côté du serveur), chaque envoi prend
+  aussi le verrou du profil `state/<profil>.lock` (`fcntl.flock`, `0600`), qui garde l'heure du dernier
+  envoi : le délai de 0,8 à 1,5 s vaut pour tous les processus.
+- Une lecture attend le verrou de la passerelle au plus 2 s (`READ_LOCK_TIMEOUT`) : au-delà (longue
+  synchro), cache périmé (`stale: true`) ou `503 busy`. `GET /v1/health?check=1` n'attend pas : il
+  renvoie l'état courant si le verrou est occupé.
 - Montants en centimes. Corps reçus stricts : un champ inconnu → `422`.
 - Journal d'accès : méthode, **gabarit** de route (`/v1/mappings/{label}`, `<inconnue>` hors route),
   statut ; jamais le chemin brut, la chaîne de requête ni l'adresse du client.
@@ -441,7 +446,7 @@ seulement).
 | `GET /v1/loyalty` | – | 200 cagnotte, bons, défis ; n° de carte masqué seulement | 2 pages, cache 1 h |
 | `GET /v1/slots/next` | – | 200 `{slot: {text, starts_at} \| null}` | `/fragment/slot`, cache 15 min ; **lecture seule** |
 | `PUT /v1/cart/items/{productId}` | `{offer_id, quantity, force?}` ; `quantity` = cible, 0 = retirer ; > 12 exige `force`, > 99 refusé même avec `force` (422 `limit_exceeded`) | **202** `{job_id, status}` + `Location` ; 422 si plafond | par la tâche : panier relu puis `/cart/update` |
-| `POST /v1/cart/sync` | `{items: [{label, quantity?}]}` (1 à 100 articles, libellé ≤ 80 caractères) | **202** `{job_id, status}` + `Location` | par la tâche : panier lu une fois, candidats, un `/cart/update` groupé |
+| `POST /v1/cart/sync` | `{items: [{label, quantity?}]}` (1 à 100 articles, libellé ≤ 80 caractères) | **202** `{job_id, status}` + `Location` | par la tâche : panier lu une fois, un `/cart/update` groupé, puis au plus 10 recherches de candidats |
 | `GET /v1/jobs/{id}` | – | 200 `{id, kind, status, result, error, created_at, updated_at, attempts}` ; 404 | aucun (SQLite) |
 | `GET /v1/mappings` | – | 200 liste `{key, product_ref, product_id, offer_id, name, default_qty, unit_price_cents, stale}` | aucun |
 | `PUT /v1/mappings/{label}` | un candidat tel quel (`product_ref?`, `product_id`, `offer_id`, `name`, `unit_price_cents?`, `source?`) + `default_qty` (1 à 12) | 200 la correspondance (clé = libellé normalisé) | aucun |
@@ -452,12 +457,19 @@ même clé et même corps → la même tâche ; autre corps → `409`. Clés et 
 7 jours.
 
 **États d'une tâche** : `queued` → `running` → `done` | `needs_choice` (terminée, au moins un article
-à choisir) | `waiting_human` | `blocked` | `failed`. Au démarrage, une tâche restée `running` repasse
-`queued` ; trois essais au plus.
+à choisir) | `blocked` (DataDome) | `failed`. Suivre la tâche jusqu'à l'un de ces quatre états
+finaux. Session expirée : la passerelle passe en `waiting_human` (visible sur `/v1/health`) et la
+tâche reste `queued` jusqu'à une session valide ; aucune tâche ne prend l'état `waiting_human`.
+Erreur passagère (session refusée, réseau) : retour en `queued`, trois essais au plus, puis `failed`.
+Arrêt du serveur en pleine tâche : plus aucun envoi, la tâche repasse `queued` sans consommer d'essai ;
+au démarrage, une tâche restée `running` repasse aussi `queued`. Le champ `error` est un texte écrit
+par nous (statut HTTP, chemin, code métier), jamais un extrait de réponse d'Auchan.
 
 **Statuts d'un article de synchro** (`result.items[]` : `label`, `key`, `status`, `product_id`,
 `name`, `before`, `after`, `reason`, `candidates`) : `updated`, `unchanged`, `needs_choice`
-(3 à 5 candidats, favoris puis recherche), `refused` (plafond par ligne, montant maximal
+(3 à 5 candidats, favoris puis recherche ; au-delà de 10 articles à chercher, `candidates: []` et
+`reason: "candidats_non_cherches"` ; une recherche en échec donne `candidates: []` sans faire échouer
+la tâche), `refused` (plafond par ligne, montant maximal
 `AUCHAN_MAX_CART_CENTS`, `prix_inconnu`), `unavailable` (refusé par Auchan ; correspondance gardée,
 marquée `stale`). La synchro ne baisse jamais une quantité et ne retire jamais une ligne.
 
@@ -476,8 +488,9 @@ une trace.
 | 422 | `limit_exceeded` | plafond de quantité par ligne : > 12 sans `force`, > 99 même avec `force` |
 | 502 | `upstream` | erreur HTTP d'Auchan, page inattendue (`SchemaChanged`) |
 | 503 | `waiting_human` | session expirée (`Retry-After: 300`) |
-| 503 | `blocked` | blocage DataDome persistant (`Retry-After: 3600`) ; levé par `auchan unblock` puis redémarrage |
+| 503 | `blocked` | blocage DataDome persistant (`Retry-After: 3600`) ; levé par `auchan unblock` (profil : `--profile` > `AUCHAN_API_PROFILE` > `default`) puis redémarrage ; d'ici là, les commandes réseau de la CLI refusent aussi de partir (code 3) |
 | 503 | `network` | Auchan injoignable (`Retry-After: 30`) |
+| 503 | `busy` | passerelle occupée plus de 2 s par une tâche (`Retry-After: 5`) |
 | 500 | `internal` | erreur interne ; journal : type d'exception et gabarit de route, sans trace |
 
 En `503`, les lectures servent le cache s'il existe, avec `stale: true`.

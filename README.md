@@ -94,6 +94,13 @@ de l'API), `-v` pour voir chaque requête, `--profile <nom>` pour isoler une ses
 
 Codes de sortie : `0` ok, `1` erreur, `2` action humaine nécessaire (connexion), `3` blocage DataDome.
 
+La CLI et `serve` peuvent tourner en même temps sur un profil : chaque requête vers Auchan prend le
+verrou `state/<profil>.lock` (`0600`), qui garde l'heure du dernier envoi. Jamais deux requêtes à la
+fois, et le délai de 0,8 à 1,5 s vaut pour tous les processus du profil. Si l'API a enregistré un
+blocage DataDome (`state/<profil>.db` en `blocked`), les commandes qui appellent Auchan refusent de
+partir (code `3`, aucune requête) ; `unblock`, `login`, `import-chrome`, `routes` et `serve` restent
+permises.
+
 ## API locale (`auchan serve`)
 
 Une API HTTP (FastAPI) au-dessus de la même logique que la CLI, pour Home Assistant ou un script.
@@ -107,7 +114,9 @@ uv run auchan serve --host 0.0.0.0 --allow-lan # toutes les interfaces : refusé
 ```
 
 - **Écoute locale uniquement** (`127.0.0.1`, `localhost` ou `::1`) ; toute autre adresse exige
-  `--allow-lan`. Un seul processus, un seul worker : jamais deux requêtes vers Auchan en même temps.
+  `--allow-lan`. Un seul processus, un seul worker : jamais deux requêtes vers Auchan en même temps
+(et le verrou du profil vaut aussi pour la CLI lancée à côté). Pendant une longue synchro, une
+lecture attend au plus 2 s, puis sert le cache périmé ou répond `503 busy`.
 - Profil : l'option globale `--profile`, sinon `AUCHAN_API_PROFILE`, sinon `default`.
 - Lancé à la main dans un Terminal (Ctrl-C pour arrêter). Les tâches et les correspondances sont
   gardées dans `state/<profil>.db` (SQLite, `0600`).
@@ -194,7 +203,7 @@ du résultat a un statut :
 |---|---|
 | `updated` | quantité montée (`before` → `after`) |
 | `unchanged` | déjà au moins à la quantité voulue |
-| `needs_choice` | libellé inconnu : 3 à 5 `candidates` (favoris d'abord, puis recherche) |
+| `needs_choice` | libellé inconnu : 3 à 5 `candidates` (favoris d'abord, puis recherche) ; au-delà de 10 articles à chercher dans une synchro, `candidates: []` et `reason: "candidats_non_cherches"` (relance la synchro après avoir choisi les premiers) ; une recherche en échec donne aussi `candidates: []` |
 | `refused` | plafond par ligne, montant maximal du panier ou prix inconnu (`reason`) |
 | `unavailable` | Auchan refuse le produit (rupture, offre changée) : correspondance marquée `stale` |
 
@@ -202,11 +211,13 @@ Pour un libellé inconnu, recopie tel quel un des `candidates` dans `PUT /mappin
 ajoutant `default_qty` : la synchro suivante l'utilise. Une tâche dont un article reste à choisir se
 termine en `needs_choice`.
 
-**Suivre une tâche.** Interroge `GET /v1/jobs/{id}` toutes les secondes environ jusqu'à `done`,
-`needs_choice` ou `failed`. `waiting_human` : session expirée, refais `import-chrome` ; la tâche est
-gardée et repart dès que le serveur relit une session valide (tâche suivante ou `GET
-/v1/health?check=1`). `blocked` : DataDome, voir plus bas. Une tâche interrompue par un redémarrage
-repart d'elle-même, sans doublon (quantités cibles, panier relu).
+**Suivre une tâche.** Interroge `GET /v1/jobs/{id}` toutes les secondes environ jusqu'à un état final :
+`done`, `needs_choice`, `failed` ou `blocked` (DataDome, voir plus bas). Avant, elle est `queued` ou
+`running`. Session expirée : c'est la **passerelle** qui passe en `waiting_human` (`GET /v1/health`),
+la tâche, elle, reste `queued` ; refais `import-chrome`, elle repart dès que le serveur relit une
+session valide (tâche suivante ou `GET /v1/health?check=1`). Une tâche interrompue par un arrêt ou un
+redémarrage du serveur repart d'elle-même, sans doublon (quantités cibles, panier relu) et sans
+consommer d'essai.
 
 **Idempotence.** En-tête `Idempotency-Key` facultatif sur `PUT /cart/items` et `POST /cart/sync` :
 même clé et même corps → la même tâche (202) ; même clé, autre corps → `409`. Clés et tâches
@@ -221,12 +232,14 @@ terminées gardées 7 jours.
 | 409 | `idempotency_conflict` | `Idempotency-Key` déjà utilisée avec un autre corps |
 | 422 | `invalid` / `limit_exceeded` | `invalid` : entrée invalide ; `limit_exceeded` : plus de 12 par ligne sans `force`, ou plus de 99 même avec `force` |
 | 502 | `upstream` | Auchan a répondu une erreur ou une page inattendue |
-| 503 | `waiting_human` / `blocked` / `network` | session expirée, blocage DataDome, Auchan injoignable ; avec `Retry-After`. Les lectures servent alors le cache s'il existe (`stale: true`) |
+| 503 | `waiting_human` / `blocked` / `network` / `busy` | session expirée, blocage DataDome, Auchan injoignable, ou passerelle occupée plus de 2 s par une tâche (`busy`, `Retry-After: 5`) ; toujours avec `Retry-After`. Les lectures servent alors le cache s'il existe (`stale: true`) |
 | 500 | `internal` | erreur interne (journalisée sans trace) |
 
 **Blocage DataDome.** Un 403 DataDome passe la passerelle en `blocked`, enregistré dans la base :
 plus aucune requête vers Auchan, même après un redémarrage. Résous le challenge à la main dans
-Chrome, puis `uv run auchan --profile <nom> unblock` et relance `serve`.
+Chrome, puis `uv run auchan --profile <nom> unblock` et relance `serve`. Sans `--profile`, `unblock`
+suit la même règle que `serve` (`AUCHAN_API_PROFILE`, sinon `default`) ; s'il n'y a pas de base pour
+ce profil, il le dit et sort en code `1` sans en créer.
 
 **Aucune route ne commande, ne paie, ne réserve de créneau ni n'entre dans le checkout.** Il n'en
 existe pas, et un test vérifie qu'aucune n'apparaît ni dans l'application ni dans `/openapi.json`.
