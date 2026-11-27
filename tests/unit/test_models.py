@@ -102,3 +102,16 @@ def test_money_parse():
 def test_money_str():
     assert str(Money(1234)) == "12,34 €"
     assert str(Money(5, "USD")) == "0,05 USD"
+
+
+def test_cart_quantity_of_prend_le_max_de_desired_et_actual():
+    from auchan_drive.domain.models import Cart, CartLine, Money
+
+    def ligne(pid, desired, actual):
+        return CartLine(f"l-{pid}", pid, f"o-{pid}", pid, None, None, desired, actual, None, Money(100), Money(100))
+
+    cart = Cart("c", 1, [ligne("p1", 3, 2), ligne("p2", 1, 4)], Money(0))
+    assert cart.quantity_of("p1") == 3
+    assert cart.quantity_of("p2") == 4
+    assert cart.quantity_of("absent") == 0
+    assert cart.quantity_of(None) == 0

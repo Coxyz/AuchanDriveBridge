@@ -123,6 +123,11 @@ class Cart:
     def line_for(self, product_id: str) -> CartLine | None:
         return next((line for line in self.lines if line.product_id == product_id), None)
 
+    def quantity_of(self, product_id: str | None) -> int:
+        """Quantité atteinte d'un produit : max(desired, actual) de sa ligne ; 0 si absente."""
+        line = self.line_for(product_id) if product_id else None
+        return max(line.desired, line.actual) if line is not None else 0
+
 
 @dataclass
 class UpdateResult:

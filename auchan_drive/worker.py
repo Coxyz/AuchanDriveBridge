@@ -35,7 +35,6 @@ from .domain.errors import (
     SchemaChanged,
 )
 from .domain.limits import check_line_quantity
-from .domain.models import Cart
 from .domain.sync import ItemStatus, PlannedItem, WantedItem
 from .services.cart import CartService
 from .services.mapping import Candidate, find_candidates
@@ -137,10 +136,6 @@ class _FairLock:
         self.release()
 
 
-def _quantity(cart: Cart, product_id: str | None) -> int:
-    """Quantité de la ligne : max(desired, actual), comme la synchro ; 0 si absente."""
-    line = cart.line_for(product_id) if product_id else None
-    return max(line.desired, line.actual) if line is not None else 0
 
 
 def _job_error(exc: AuchanError) -> str:
@@ -578,7 +573,7 @@ class AuchanGateway:
                     "product_id": mapping.product_id if mapping else None,
                     "name": mapping.name if mapping else None,
                     "before": item.before,
-                    "after": _quantity(res.cart, mapping.product_id if mapping else None),
+                    "after": res.cart.quantity_of(mapping.product_id if mapping else None),
                     "reason": reason,
                     "candidates": [asdict(c) for c in candidates],
                 }

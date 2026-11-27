@@ -93,7 +93,7 @@ class CartService:
         for planned in todo:
             pid = _pid(planned)
             # La quantité atteinte prime sur une erreur (ex. lot passé en partie avant l'erreur).
-            if _reached(cart, pid) >= planned.target:
+            if cart.quantity_of(pid) >= planned.target:
                 final[pid] = replace(planned, status=ItemStatus.UPDATED, reason=None)
             else:
                 reason = errors.get(pid, "quantite_non_atteinte")
@@ -119,7 +119,7 @@ class CartService:
         """
         errors: dict[str, str] = {}
         for index, planned in enumerate(todo):
-            if _reached(cart, _pid(planned)) >= planned.target:
+            if cart.quantity_of(_pid(planned)) >= planned.target:
                 continue
             try:
                 cart = self.client.cart.update(cart, [_item(cart, planned)], seller_id)
@@ -132,10 +132,6 @@ class CartService:
         return cart, errors
 
 
-def _reached(cart: Cart, product_id: str) -> int:
-    """Quantité de la ligne dans `cart` : max(desired, actual), 0 si absente."""
-    line = cart.line_for(product_id)
-    return max(line.desired, line.actual) if line is not None else 0
 
 
 def _pid(planned: PlannedItem) -> str:
