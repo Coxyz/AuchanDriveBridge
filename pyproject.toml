@@ -56,6 +56,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["rythme_reel: garde le vrai délai entre requêtes (Pacer.wait n'est pas neutralisé)"]
 # Starlette 1.x annonce le remplacement de httpx par httpx2 dans son TestClient : pas de nouvelle
 # dépendance pour autant (contrainte du projet), l'avertissement est ignoré.
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

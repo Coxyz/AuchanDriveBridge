@@ -11,9 +11,13 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture(autouse=True)
-def sans_delai(monkeypatch):
-    """Aucun test n'attend le rythme humain entre deux requêtes (elles sont toutes simulées)."""
-    monkeypatch.setattr(Pacer, "wait", lambda self: None)
+def sans_delai(request, monkeypatch):
+    """Aucun test n'attend le rythme humain entre deux requêtes (elles sont toutes simulées).
+
+    Un test marqué `@pytest.mark.rythme_reel` garde la vraie `Pacer.wait` (tests du rythme lui-même).
+    """
+    if request.node.get_closest_marker("rythme_reel") is None:
+        monkeypatch.setattr(Pacer, "wait", lambda self, *args, **kwargs: None)
 
 
 @pytest.fixture
