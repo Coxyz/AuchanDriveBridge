@@ -77,7 +77,9 @@ async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
 
 
 async def _schema_changed(request: Request, exc: SchemaChanged) -> JSONResponse:
-    log.warning("réponse d'Auchan inattendue : %s", exc)
+    # Type et gabarit de route seulement : le message peut citer un chemin d'Auchan, jamais un corps.
+    log.warning("réponse d'Auchan inattendue (%s) sur %s %s", type(exc).__name__, request.method,
+                route_template(request.scope))
     return error_response(502, "upstream", "réponse d'Auchan inattendue (le site a peut-être changé)")
 
 

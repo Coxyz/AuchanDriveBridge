@@ -74,15 +74,19 @@ def _cart_error_code(body: str) -> str | None:
 
 
 class ApiError(AuchanError):
+    """Réponse d'Auchan en erreur (HTTP ≥ 400).
+
+    Le corps reste dans `.body` (lu pour le code métier) et n'entre JAMAIS dans le message : il peut
+    contenir des données personnelles, et le message finit dans les tâches, les journaux, la CLI.
+    """
+
     def __init__(self, status: int, path: str, body: str):
         self.status = status
         self.path = path
         self.body = body
         self.code: str | None = _cart_error_code(body)
         hint = CART_ERROR_CODES.get(self.code) if self.code else None
-        super().__init__(
-            f"HTTP {status} sur {path}" + (f" : {hint}" if hint else "") + f"\n{body[:300]}"
-        )
+        super().__init__(f"HTTP {status} sur {path}" + (f" : {hint} (code {self.code})" if hint else ""))
 
 
 class NotFound(AuchanError):
@@ -90,7 +94,14 @@ class NotFound(AuchanError):
 
 
 class SchemaChanged(AuchanError):
-    """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé."""
+    """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé.
+
+    Le message est écrit par nous ; l'extrait de réponse éventuel reste dans `.body`, hors du message.
+    """
+
+    def __init__(self, message: str, body: str | None = None):
+        self.body = body
+        super().__init__(message)
 
 
 class IdempotencyConflict(AuchanError):

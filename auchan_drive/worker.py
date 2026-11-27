@@ -25,11 +25,13 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from .domain.errors import (
     CART_ERROR_CODES,
+    ApiError,
     AuchanError,
     DataDomeChallenge,
     Interrupted,
     NetworkError,
     NotAuthenticated,
+    SchemaChanged,
 )
 from .domain.limits import check_line_quantity
 from .domain.models import Cart
@@ -107,6 +109,18 @@ def _quantity(cart: Cart, product_id: str | None) -> int:
     """Quantité de la ligne : max(desired, actual), comme la synchro ; 0 si absente."""
     line = cart.line_for(product_id) if product_id else None
     return max(line.desired, line.actual) if line is not None else 0
+
+
+def _job_error(exc: AuchanError) -> str:
+    """Champ `error` d'une tâche : texte écrit par nous, jamais un extrait de réponse d'Auchan.
+
+    `str()` de nos erreurs ne contient que nos textes (le corps d'une réponse reste dans `.body`).
+    """
+    if isinstance(exc, ApiError):
+        return f"Auchan a répondu {exc}"
+    if isinstance(exc, SchemaChanged):
+        return f"réponse d'Auchan inattendue, le site a peut-être changé ({exc})"
+    return str(exc)
 
 
 def _refused_by_auchan(item: PlannedItem) -> bool:
@@ -419,7 +433,7 @@ class AuchanGateway:
             self._jobs.set_status(job.id, JobStatus.BLOCKED, error=f"DataDome (HTTP {exc.status})")
             self._block(exc)
         except AuchanError as exc:
-            self._jobs.set_status(job.id, JobStatus.FAILED, error=str(exc))
+            self._jobs.set_status(job.id, JobStatus.FAILED, error=_job_error(exc))
             log.warning("tâche %s : échec (%s)", job.id, type(exc).__name__)
             self._save_cookies(client)  # la session a répondu : ses cookies valent d'être gardés
         except Exception as exc:

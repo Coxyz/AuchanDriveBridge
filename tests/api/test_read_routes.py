@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -360,3 +362,18 @@ def test_lifespan_construit_la_passerelle(tmp_path, monkeypatch):
         assert client.get("/v1/health").json() == {"state": "ok", "last_success": None}
         assert app.state.gateway is not None
     assert (tmp_path / "test.db").exists()
+
+
+def test_journal_de_reponse_inattendue_sans_corps(env, caplog):
+    from auchan_drive.auchan.transport import Response, read_json
+
+    try:
+        read_json(Response(200, {}, "<html>MARQUEUR-PERSO</html>", "https://www.auchan.fr/recherche"), "/recherche")
+    except SchemaChanged as levee:
+        env.fake.catalog.error = levee
+    with caplog.at_level(logging.DEBUG):
+        r = env.client.get("/v1/products/search", params={"q": "lait"}, headers=AUTH)
+    assert r.status_code == 502
+    assert "MARQUEUR-PERSO" not in r.text
+    assert "MARQUEUR-PERSO" not in caplog.text
+    assert "SchemaChanged" in caplog.text and "/v1/products/search" in caplog.text

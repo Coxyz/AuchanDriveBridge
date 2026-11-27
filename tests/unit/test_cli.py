@@ -230,3 +230,17 @@ def test_sans_base_la_cli_n_en_cree_pas(tmp_path, mock_site, load_fixture):
     mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))
     assert main(["--profile", "x", "cart"]) == 0
     assert not (tmp_path / "x.db").exists()
+
+
+@pytest.mark.parametrize(
+    ("statut", "attendu"), [(500, "HTTP 500 sur /cart"), (200, "/cart : réponse non JSON")]
+)
+def test_sortie_de_la_cli_sans_le_corps_d_auchan(mock_site, load_fixture, capsys, statut, attendu):
+    mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
+    mock_site.get("/cart").respond(statut, text="<html>MARQUEUR-PERSO</html>")
+
+    assert main(["--profile", "x", "cart"]) == 1
+
+    sortie = capsys.readouterr()
+    assert attendu in sortie.err
+    assert "MARQUEUR-PERSO" not in sortie.err + sortie.out

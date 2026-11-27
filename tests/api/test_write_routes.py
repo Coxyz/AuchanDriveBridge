@@ -9,6 +9,8 @@ from datetime import datetime
 import pytest
 
 from auchan_drive.api.cache import TTLCache
+from auchan_drive.auchan.transport import Response, read_json
+from auchan_drive.domain.errors import ApiError, SchemaChanged
 from auchan_drive.worker import GatewayState
 from tests.api.conftest import AUTH, flat_routes
 
@@ -510,3 +512,31 @@ def test_seule_health_est_publique(env):
         url = path.replace("{label:path}", "lait").format(ref="C123", product_id="p1", job_id="x")
         r = env.client.request(method, url, json={})
         assert r.status_code == 401, (method, path)
+
+
+# ---------- aucune donnée d'Auchan dans les tâches ni les journaux ----------
+
+
+def _non_json() -> SchemaChanged:
+    try:
+        read_json(Response(200, {}, "<html>MARQUEUR-PERSO</html>", "https://www.auchan.fr/cart/update"), "/cart/update")
+    except SchemaChanged as exc:
+        return exc
+    raise AssertionError("SchemaChanged attendue")
+
+
+@pytest.mark.parametrize(
+    "erreur",
+    [lambda: ApiError(500, "/cart/update", '{"client":"MARQUEUR-PERSO"}'), _non_json],
+    ids=["api_error", "schema_changed"],
+)
+def test_tache_en_echec_sans_corps_d_auchan(env, caplog, erreur):
+    env.fake.cart.update_error = erreur()
+    job_id = _put_item(env).json()["job_id"]
+    with caplog.at_level(logging.DEBUG):
+        env.gateway.run_once()
+    job = _job(env, job_id)
+    assert job["status"] == "failed"
+    assert job["error"]
+    assert "MARQUEUR-PERSO" not in str(job)
+    assert "MARQUEUR-PERSO" not in caplog.text

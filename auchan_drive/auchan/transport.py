@@ -458,7 +458,7 @@ def read_json(resp: Response, path: str) -> Any:
     try:
         return resp.json()
     except ValueError as exc:
-        raise SchemaChanged(f"{path} : réponse non JSON ({resp.text[:120]!r})") from exc
+        raise SchemaChanged(f"{path} : réponse non JSON", body=resp.text) from exc
 
 
 def get_page(t: Transport, path: str) -> Response:
