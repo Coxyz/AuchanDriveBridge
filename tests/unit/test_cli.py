@@ -182,3 +182,51 @@ def test_unblock_passe_les_taches_bloquees_en_echec(tmp_path, capsys):
     db.close()
     assert fini.status is JobStatus.FAILED
     assert fini.error == "bloqué par l'anti-bot, à renvoyer"
+
+
+# --- profil bloqué par DataDome (base de l'API) : la CLI n'envoie rien -------------------------------
+
+
+def _bloque(tmp_path, nom: str = "x") -> None:
+    from auchan_drive.storage.db import Database
+    from auchan_drive.storage.state import StateRepo
+
+    db = Database(tmp_path / f"{nom}.db")
+    StateRepo(db).set("blocked", '{"since": "2026-11-26T10:00:00+00:00", "reason": "datadome_http_403"}')
+    db.close()
+
+
+@pytest.mark.parametrize(
+    "commande",
+    [["cart"], ["status"], ["refresh"], ["search", "lait"], ["set", "p", "o", "1"], ["smoke"], ["capture"]],
+)
+def test_profil_bloque_refuse_les_commandes_reseau_code_3(tmp_path, mock_site, capsys, commande):
+    _bloque(tmp_path)
+
+    code = main(["--profile", "x", *commande])
+
+    sortie = capsys.readouterr()
+    assert code == 3
+    assert "bloqué par DataDome" in sortie.err and "auchan unblock" in sortie.err
+    assert mock_site.calls.call_count == 0
+
+
+def test_profil_bloque_n_empeche_pas_routes(tmp_path, capsys):
+    _bloque(tmp_path)
+    capture = tmp_path / "vide.jsonl"
+    capture.write_text("", encoding="utf-8")
+    assert main(["--profile", "x", "routes", str(capture)]) == 0
+
+
+def test_blocage_d_un_autre_profil_sans_effet(tmp_path, mock_site, load_fixture):
+    _bloque(tmp_path, "autre")
+    mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
+    mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))
+    assert main(["--profile", "x", "cart"]) == 0
+
+
+def test_sans_base_la_cli_n_en_cree_pas(tmp_path, mock_site, load_fixture):
+    mock_site.get("/auth/user-info").respond(200, json=json.loads(load_fixture("user_info.json")))
+    mock_site.get("/cart").mock(return_value=json_response(load_fixture("cart.json")))
+    assert main(["--profile", "x", "cart"]) == 0
+    assert not (tmp_path / "x.db").exists()

@@ -32,7 +32,7 @@ from .services.mapping import Candidate, find_candidates
 from .storage.db import Database, iso, utc_now
 from .storage.jobs import Job, JobRepo, JobStatus
 from .storage.mappings import MappingRepo
-from .storage.state import StateRepo
+from .storage.state import BLOCKED_KEY, StateRepo
 
 if TYPE_CHECKING:
     from .auchan.client import AuchanClient
@@ -44,7 +44,6 @@ T = TypeVar("T")
 JobKind = Literal["set_item", "sync"]
 KINDS: tuple[str, ...] = ("set_item", "sync")
 
-BLOCKED_KEY = "blocked"
 LAST_SUCCESS_KEY = "last_success"
 BLOCKED_JOB_ERROR = "bloqué par l'anti-bot, à renvoyer"
 

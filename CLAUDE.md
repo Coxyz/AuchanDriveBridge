@@ -76,7 +76,7 @@ auchan_drive/
 tests/             unit/ et api/ (pytest, respx, TestClient) ; fixtures/ anonymisées (voir son README)
 scripts/           anonymize.py, capture_fixtures.py
 docs/API.md        routes du site (§1-9) et API locale (§10)
-state/             <profil>.storage.json (cookies, 0600), <profil>.browser.json (UA), <profil>.db, <profil>.chrome-profile/
+state/             <profil>.storage.json (cookies, 0600), <profil>.browser.json (UA), <profil>.db, <profil>.lock, <profil>.chrome-profile/
 captures/          captures réseau JSONL (données perso, 0600)
 ```
 
@@ -131,8 +131,12 @@ Codes de sortie : 0 ok, 1 erreur, 2 humain nécessaire (connexion), 3 blocage Da
 - Les fragments HTML exigent `Accept: application/crest` + `X-Crest-Renderer: <x>-renderer`, sinon 404.
 - Un hook bloque `cat/head/tail/sed/awk/grep/rg` sur les sources en Bash : Read, Serena, ou un petit
   script Python.
-- Une CLI lancée pendant que `serve` tourne réécrit `state/<profil>.storage.json` : le serveur le relit
-  (« fichier de cookies modifié par un autre processus »), c'est prévu.
+- CLI et `serve` sur le même profil : chaque envoi vers Auchan prend le verrou `state/<profil>.lock`
+  (`fcntl.flock`, 0600), qui garde aussi l'heure du dernier envoi : jamais deux requêtes en même temps,
+  et le délai de 0,8 à 1,5 s vaut pour tous les processus. La CLI réécrit `state/<profil>.storage.json` :
+  le serveur le relit (« fichier de cookies modifié par un autre processus »). Si `state/<profil>.db`
+  est `blocked` (DataDome), les commandes réseau de la CLI refusent de partir (code 3) ; seules
+  `unblock`, `login`, `import-chrome`, `routes` et `serve` restent permises.
 
 ## Ce qui reste à faire (par priorité)
 

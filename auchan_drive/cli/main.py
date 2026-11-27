@@ -9,6 +9,7 @@ from .. import config
 from ..auchan.client import AuchanClient
 from ..auchan.transport import make_transport
 from ..domain.errors import AuchanError, DataDomeChallenge, NeedsHuman, NotAuthenticated
+from ..storage.state import read_blocked
 from .commands import account, cart, catalog, serve, session, tools
 
 
@@ -45,10 +46,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Commandes permises sur un profil bloqué par DataDome : celles qui servent à en sortir (connexion
+# humaine, déblocage), `routes` (fichiers locaux seulement) et `serve` (la passerelle démarre
+# `blocked` et n'appelle pas Auchan).
+ALLOWED_WHEN_BLOCKED = frozenset({"unblock", "login", "import-chrome", "routes", "serve"})
+
+
+def _blocked_message(profile: config.Profile) -> str | None:
+    """Message de refus si la base de l'API du profil est `blocked` (la base n'est jamais créée ici)."""
+    blocked = read_blocked(profile.db_file)
+    if blocked is None:
+        return None
+    since = f" depuis {blocked['since']}" if isinstance(blocked.get("since"), str) else ""
+    return (
+        f"Profil {profile.name} bloqué par DataDome{since} : aucune requête envoyée. Résous le challenge "
+        "à la main dans le Chrome du profil (`auchan login`), puis lance `auchan unblock`."
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     # `None` = option absente : `serve` se rabat alors sur AUCHAN_API_PROFILE (voir commands/serve.py).
     profile = config.Profile(args.profile or "default")
+
+    if args.cmd not in ALLOWED_WHEN_BLOCKED:
+        refusal = _blocked_message(profile)
+        if refusal is not None:
+            print(f"⛔ {refusal}", file=sys.stderr)
+            return 3
 
     try:
         if getattr(args, "standalone", False):
