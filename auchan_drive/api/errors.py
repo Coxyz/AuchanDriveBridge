@@ -22,7 +22,7 @@ from ..domain.errors import (
     NotFound,
     SchemaChanged,
 )
-from ..worker import GatewayState, GatewayUnavailable
+from ..worker import GatewayBusy, GatewayState, GatewayUnavailable
 from .server import route_template
 
 log = logging.getLogger("auchan_drive.api")
@@ -32,6 +32,7 @@ RETRY_AFTER = {
     GatewayState.BLOCKED: 3600,
 }
 RETRY_AFTER_NETWORK = 30
+RETRY_AFTER_BUSY = 5
 
 _HTTP_CODES = {
     401: "unauthorized",
@@ -58,6 +59,10 @@ def _validation_detail(exc: RequestValidationError) -> str:
 
 async def _gateway_unavailable(request: Request, exc: GatewayUnavailable) -> JSONResponse:
     return error_response(503, exc.state.value, str(exc), {"Retry-After": str(RETRY_AFTER.get(exc.state, 300))})
+
+
+async def _busy(request: Request, exc: GatewayBusy) -> JSONResponse:
+    return error_response(503, "busy", str(exc), {"Retry-After": str(RETRY_AFTER_BUSY)})
 
 
 async def _network(request: Request, exc: NetworkError) -> JSONResponse:
@@ -116,6 +121,7 @@ def install_error_handlers(app: FastAPI) -> None:
     # Starlette choisit le gestionnaire de la classe la plus proche dans le MRO : `GatewayUnavailable`,
     # `NetworkError`, etc. passent avant le gestionnaire générique d'`AuchanError`.
     app.add_exception_handler(GatewayUnavailable, _gateway_unavailable)
+    app.add_exception_handler(GatewayBusy, _busy)
     app.add_exception_handler(NetworkError, _network)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(ApiError, _api_error)

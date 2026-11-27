@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
@@ -60,6 +61,11 @@ BLOCKED_JOB_ERROR = "bloqué par l'anti-bot, à renvoyer"
 # à la dernière, elle passe `failed` au lieu de repartir en file (pas de boucle sans fin).
 MAX_ATTEMPTS = 3
 
+# Recherches de candidats au plus par synchro (une par article sans correspondance) : une longue
+# liste ne garde pas le verrou des minutes. Au-delà : `candidates: []`, `reason="candidats_non_cherches"`.
+MAX_CANDIDATE_SEARCHES = 10
+NOT_SEARCHED_REASON = "candidats_non_cherches"
+
 # États après lesquels la tâche ne tournera plus d'elle-même : `on_job_done` est appelé.
 DONE_STATUSES = (JobStatus.DONE, JobStatus.NEEDS_CHOICE, JobStatus.FAILED, JobStatus.BLOCKED)
 
@@ -83,26 +89,52 @@ class GatewayUnavailable(AuchanError):
         super().__init__(detail or messages.get(state, str(state)))
 
 
+class GatewayBusy(AuchanError):
+    """Verrou de la passerelle occupé au-delà du délai demandé (une tâche longue tourne)."""
+
+    def __init__(self):
+        super().__init__("Passerelle occupée par une tâche en cours : réessaie dans quelques secondes.")
+
+
 class _FairLock:
-    """Verrou à tickets : servi dans l'ordre d'arrivée (pas de famine). Non réentrant."""
+    """Verrou à tickets : servi dans l'ordre d'arrivée (pas de famine). Non réentrant.
+
+    `acquire(timeout)` peut abandonner : son ticket est alors sauté au prochain `release`.
+    """
 
     def __init__(self):
         self._cond = threading.Condition(threading.Lock())
         self._next = 0
         self._serving = 0
+        self._abandoned: set[int] = set()
 
-    def __enter__(self):
+    def acquire(self, timeout: float | None = None) -> bool:
         with self._cond:
             ticket = self._next
             self._next += 1
+            deadline = None if timeout is None else time.monotonic() + timeout
             while self._serving != ticket:
-                self._cond.wait()
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0:
+                    self._abandoned.add(ticket)
+                    return False
+                self._cond.wait(remaining)
+            return True
+
+    def release(self) -> None:
+        with self._cond:
+            self._serving += 1
+            while self._serving in self._abandoned:
+                self._abandoned.discard(self._serving)
+                self._serving += 1
+            self._cond.notify_all()
+
+    def __enter__(self):
+        self.acquire()
         return self
 
     def __exit__(self, *exc):
-        with self._cond:
-            self._serving += 1
-            self._cond.notify_all()
+        self.release()
 
 
 def _quantity(cart: Cart, product_id: str | None) -> int:
@@ -182,35 +214,44 @@ class AuchanGateway:
         """Table libellé → produit (`/mappings`) : SQLite seulement, jamais Auchan."""
         return self._mappings
 
-    def read(self, fn: Callable[[AuchanClient], T]) -> T:
+    def read(self, fn: Callable[[AuchanClient], T], *, lock_timeout: float | None = None) -> T:
         """Exécute `fn(client)` sous le verrou. Ne pas rappeler `read` depuis `fn` (verrou non réentrant).
+
+        `lock_timeout` : attente maximale du verrou, sinon `GatewayBusy` (sans appeler `fn`).
 
         `GatewayUnavailable` si la passerelle est `blocked` ou `waiting_human` (sans appeler `fn`), ou
         si `fn` tombe sur DataDome (→ `blocked`, persisté) ou une session expirée (→ `waiting_human`).
         Les autres erreurs de `fn` remontent telles quelles (`NetworkError` comprise : passagère, la
         passerelle reste `ok`).
         """
-        with self._lock:
-            if self.state is GatewayState.BLOCKED:
-                raise GatewayUnavailable(GatewayState.BLOCKED)
-            client = self._get_client()
-            self._reload_cookies(client)
-            if self.state is GatewayState.WAITING_HUMAN:
-                if self._needs_ensure:
-                    self._wake.set()  # cookies relus : le worker revérifie la session sans attendre
-                raise GatewayUnavailable(GatewayState.WAITING_HUMAN)
-            try:
-                if self._needs_ensure:
-                    self._ensure(client)
-                value = fn(client)
-            except DataDomeChallenge as exc:
-                self._block(exc)
-                raise GatewayUnavailable(GatewayState.BLOCKED) from exc
-            except NotAuthenticated as exc:
-                self._waiting_human()
-                raise GatewayUnavailable(GatewayState.WAITING_HUMAN) from exc
-            self._success(client)
-            return value
+        if not self._lock.acquire(lock_timeout):
+            raise GatewayBusy()
+        try:
+            return self._read_locked(fn)
+        finally:
+            self._lock.release()
+
+    def _read_locked(self, fn: Callable[[AuchanClient], T]) -> T:
+        if self.state is GatewayState.BLOCKED:
+            raise GatewayUnavailable(GatewayState.BLOCKED)
+        client = self._get_client()
+        self._reload_cookies(client)
+        if self.state is GatewayState.WAITING_HUMAN:
+            if self._needs_ensure:
+                self._wake.set()  # cookies relus : le worker revérifie la session sans attendre
+            raise GatewayUnavailable(GatewayState.WAITING_HUMAN)
+        try:
+            if self._needs_ensure:
+                self._ensure(client)
+            value = fn(client)
+        except DataDomeChallenge as exc:
+            self._block(exc)
+            raise GatewayUnavailable(GatewayState.BLOCKED) from exc
+        except NotAuthenticated as exc:
+            self._waiting_human()
+            raise GatewayUnavailable(GatewayState.WAITING_HUMAN) from exc
+        self._success(client)
+        return value
 
     def submit(self, kind: JobKind, payload: dict, idempotency_key: str | None) -> Job:
         """Enregistre une tâche `queued` et réveille le worker. Ne prend pas le verrou d'Auchan.
@@ -269,10 +310,15 @@ class AuchanGateway:
                 return None
             return self._run(client, job)
 
-    def check_session(self) -> GatewayState:
+    def check_session(self, *, lock_timeout: float | None = None) -> GatewayState:
         """Pour `GET /health?check=1` : vérifie la session auprès d'Auchan, sauf si `blocked`, ou si
-        `waiting_human` avec un fichier de cookies inchangé (alors aucune requête)."""
-        with self._lock:
+        `waiting_human` avec un fichier de cookies inchangé (alors aucune requête).
+
+        Verrou occupé au-delà de `lock_timeout` : renvoie l'état courant, sans vérifier.
+        """
+        if not self._lock.acquire(lock_timeout):
+            return self.state
+        try:
             if self.state is GatewayState.BLOCKED:
                 return self.state
             client = self._get_client()
@@ -281,6 +327,8 @@ class AuchanGateway:
                 return self.state
             self._check(client)
             return self.state
+        finally:
+            self._lock.release()
 
     def recover(self) -> None:
         """Au démarrage : tâches `running` (processus interrompu) remises en file, vieilles tâches purgées."""
@@ -475,27 +523,52 @@ class AuchanGateway:
             return self._execute_sync(client, payload)
         raise ValueError(f"type de tâche inconnu : {job.kind!r}")
 
+    def _candidate_favorites(self, client: AuchanClient) -> list:
+        """Favoris pour les candidats ; illisibles (`ApiError`, `SchemaChanged`) : aucun, la tâche continue."""
+        try:
+            return client.catalog.favorites()
+        except (ApiError, SchemaChanged) as exc:
+            log.warning("favoris illisibles pour les candidats (%s) : ignorés", type(exc).__name__)
+            return []
+
+    def _candidates(self, client: AuchanClient, label: str, favorites: list) -> list[Candidate]:
+        """Candidats d'un article. Le panier est déjà écrit : une recherche en échec (`ApiError`,
+        `SchemaChanged`) donne une liste vide au lieu de faire échouer la tâche. DataDome, session et
+        réseau remontent (traitement habituel de `_run`)."""
+        try:
+            return find_candidates(client.catalog, label, favorites)
+        except (ApiError, SchemaChanged) as exc:
+            log.warning("recherche de candidats en échec (%s) : aucun candidat", type(exc).__name__)
+            return []
+
     def _execute_sync(self, client: AuchanClient, payload: dict) -> tuple[JobStatus, dict]:
         assert self._service is not None
         wanted = [WantedItem(i["label"], i.get("quantity")) for i in payload["items"]]
         res = self._service.sync(wanted, self._mappings.all())
 
         favorites = None  # lus au plus une fois par synchro, seulement si un choix est à faire
+        searches = 0
         needs_choice = False
         items: list[dict[str, Any]] = []
         for item in res.items:
             candidates: list[Candidate] = []
+            reason = item.reason
             refused = _refused_by_auchan(item)
             if refused:
                 # Auchan refuse le produit : correspondance gardée mais périmée, un humain choisira.
                 self._mappings.mark_stale(item.key)
             if item.status is ItemStatus.NEEDS_CHOICE or refused:
                 needs_choice = True
-                if favorites is None:
-                    favorites = client.catalog.favorites()
-                candidates = find_candidates(client.catalog, item.label, favorites)
-                if refused and item.mapping is not None:
-                    candidates = [c for c in candidates if c.product_id != item.mapping.product_id]
+                if searches >= MAX_CANDIDATE_SEARCHES:
+                    if item.status is ItemStatus.NEEDS_CHOICE:
+                        reason = NOT_SEARCHED_REASON  # un article refusé garde son code Auchan
+                else:
+                    searches += 1
+                    if favorites is None:
+                        favorites = self._candidate_favorites(client)
+                    candidates = self._candidates(client, item.label, favorites)
+                    if refused and item.mapping is not None:
+                        candidates = [c for c in candidates if c.product_id != item.mapping.product_id]
             mapping = item.mapping
             items.append(
                 {
@@ -506,7 +579,7 @@ class AuchanGateway:
                     "name": mapping.name if mapping else None,
                     "before": item.before,
                     "after": _quantity(res.cart, mapping.product_id if mapping else None),
-                    "reason": item.reason,
+                    "reason": reason,
                     "candidates": [asdict(c) for c in candidates],
                 }
             )

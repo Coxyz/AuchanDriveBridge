@@ -377,3 +377,49 @@ def test_journal_de_reponse_inattendue_sans_corps(env, caplog):
     assert "MARQUEUR-PERSO" not in r.text
     assert "MARQUEUR-PERSO" not in caplog.text
     assert "SchemaChanged" in caplog.text and "/v1/products/search" in caplog.text
+
+
+# ---------- passerelle occupée (longue synchro) : lecture courte, cache ou 503 busy ----------
+
+
+@pytest.fixture
+def verrou_tenu(env, monkeypatch):
+    """Le verrou de la passerelle est pris (une synchro tourne) ; délai de lecture raccourci."""
+    from auchan_drive.api import routers
+
+    assert routers.READ_LOCK_TIMEOUT == 2.0
+    monkeypatch.setattr(routers, "READ_LOCK_TIMEOUT", 0.05)
+    assert env.gateway._lock.acquire()
+    yield
+    env.gateway._lock.release()
+
+
+def test_occupee_sans_cache_503_busy(env, verrou_tenu):
+    r = env.client.get("/v1/cart", headers=AUTH)
+    assert r.status_code == 503
+    assert r.json()["error"] == "busy"
+    assert r.headers["retry-after"] == "5"
+    assert env.fake.cart.get_calls == 0
+
+
+def test_occupee_sert_le_cache_perime(env, monkeypatch):
+    env.client.get("/v1/cart", headers=AUTH)
+    env.horloge.t += 61  # périmé
+    from auchan_drive.api import routers
+
+    monkeypatch.setattr(routers, "READ_LOCK_TIMEOUT", 0.05)
+    assert env.gateway._lock.acquire()
+    try:
+        r = env.client.get("/v1/cart", headers=AUTH)
+    finally:
+        env.gateway._lock.release()
+    assert r.status_code == 200
+    assert r.json()["stale"] is True
+    assert env.fake.cart.get_calls == 1
+
+
+def test_health_check_ne_bloque_pas_si_occupee(env, verrou_tenu):
+    r = env.client.get("/v1/health?check=1")
+    assert r.status_code == 200
+    assert r.json()["state"] == "ok"
+    assert env.fake.session.ensure_calls == 0  # pas de vérification : état courant

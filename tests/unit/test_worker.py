@@ -15,6 +15,7 @@ from auchan_drive.domain.errors import (
     LimitExceeded,
     NetworkError,
     NotAuthenticated,
+    SchemaChanged,
 )
 from auchan_drive.domain.models import FavoriteShelf
 from auchan_drive.domain.sync import Mapping
@@ -22,7 +23,7 @@ from auchan_drive.storage.db import Database
 from auchan_drive.storage.jobs import JobRepo, JobStatus
 from auchan_drive.storage.mappings import MappingRepo
 from auchan_drive.storage.state import StateRepo
-from auchan_drive.worker import AuchanGateway, GatewayState, GatewayUnavailable
+from auchan_drive.worker import MAX_CANDIDATE_SEARCHES, AuchanGateway, GatewayBusy, GatewayState, GatewayUnavailable
 from tests.fakes import CAPTCHA_URL, FakeAuchanClient, FakeCartApi, FakeCatalogApi, fake_product
 
 MAX = 30000
@@ -688,3 +689,88 @@ def test_arret_dont_le_join_expire_ferme_sous_le_verrou(db):
     relache.set()
     arret.join(5)
     assert ordre == ["écriture finie", "fermeture"]
+
+
+# --- synchro longue : recherches de candidats bornées, verrou court pour les lectures ----------------
+
+
+def test_recherches_de_candidats_bornees_par_synchro(db):
+    assert MAX_CANDIDATE_SEARCHES == 10
+    client = FakeAuchanClient(catalog=FakeCatalogApi(results=[fake_product("s1", "Produit trouvé")]))
+    gw, _ = gateway(db, client)
+    labels = [f"article {n:02d}" for n in range(12)]
+    gw.submit("sync", {"items": [{"label": lb, "quantity": None} for lb in labels]}, None)
+    fini = gw.run_once()
+    assert fini.status is JobStatus.NEEDS_CHOICE
+    assert len(client.catalog.search_calls) == 10
+    items = fini.result["items"]
+    assert all(i["status"] == "needs_choice" for i in items)
+    assert all(i["candidates"] for i in items[:10])
+    assert [(i["candidates"], i["reason"]) for i in items[10:]] == [([], "candidats_non_cherches")] * 2
+
+
+@pytest.mark.parametrize(
+    "erreur", [ApiError(500, "/recherche", "boom"), SchemaChanged("recherche : page inattendue")]
+)
+def test_recherche_de_candidats_en_echec_ne_fait_pas_echouer_la_synchro(db, erreur):
+    class CatalogEnPanne(FakeCatalogApi):
+        def search(self, text):
+            super().search(text)
+            raise erreur
+
+    client = FakeAuchanClient(catalog=CatalogEnPanne())
+    gw, _ = gateway(db, client)
+    MappingRepo(db).put(mapping("lait", "p1"))
+    gw.submit("sync", {"items": [{"label": "lait", "quantity": None}, {"label": "pain", "quantity": 2}]}, None)
+    fini = gw.run_once()
+    assert fini.status is JobStatus.NEEDS_CHOICE  # pas `failed` : le panier est déjà écrit
+    lait, pain = fini.result["items"]
+    assert lait["status"] == "updated"
+    assert pain["status"] == "needs_choice" and pain["candidates"] == []
+    assert quantites(client.cart) == {"p1": 1}
+
+
+def test_datadome_pendant_la_recherche_de_candidats_bloque_toujours(db):
+    class CatalogBloque(FakeCatalogApi):
+        def search(self, text):
+            raise datadome()
+
+    client = FakeAuchanClient(catalog=CatalogBloque())
+    gw, _ = gateway(db, client)
+    gw.submit("sync", {"items": [{"label": "pain", "quantity": 2}]}, None)
+    fini = gw.run_once()
+    assert fini.status is JobStatus.BLOCKED
+    assert gw.state is GatewayState.BLOCKED
+
+
+def _tient_le_verrou(gw):
+    """Un thread prend le verrou de la passerelle (comme une longue synchro) jusqu'à `relache`."""
+    pris, relache = threading.Event(), threading.Event()
+
+    def tenir():
+        with gw._lock:
+            pris.set()
+            relache.wait(5)
+
+    th = threading.Thread(target=tenir)
+    th.start()
+    assert pris.wait(5)
+    return relache, th
+
+
+def test_lecture_avec_delai_verrou_occupe_gateway_busy(db):
+    gw, _ = gateway(db)
+    relache, th = _tient_le_verrou(gw)
+    appels = []
+    try:
+        with pytest.raises(GatewayBusy):
+            gw.read(lambda c: appels.append(1), lock_timeout=0.05)
+        assert gw.check_session(lock_timeout=0.05) is GatewayState.OK  # état courant, sans requête
+    finally:
+        relache.set()
+        th.join(5)
+    assert appels == []
+    # Les tickets abandonnés ne bloquent personne ensuite.
+    assert gw.read(lambda c: "ok", lock_timeout=0.05) == "ok"
+    assert gw.read(lambda c: "encore") == "encore"
+    assert gw.run_once() is None

@@ -9,8 +9,11 @@ from fastapi import Request
 
 from ...domain.errors import NetworkError
 from ...storage.db import iso, utc_now
-from ...worker import AuchanGateway, GatewayUnavailable
+from ...worker import AuchanGateway, GatewayBusy, GatewayUnavailable
 from ..schemas import Fresh
+
+# Attente maximale du verrou de la passerelle pour une lecture (une synchro peut le tenir longtemps).
+READ_LOCK_TIMEOUT = 2.0
 
 if TYPE_CHECKING:
     from ...auchan.client import AuchanClient
@@ -29,8 +32,9 @@ def cached_read[F: Fresh](
 ) -> F:
     """Sert le cache s'il est frais ; sinon lit Auchan via la passerelle et met en cache.
 
-    Passerelle indisponible (`waiting_human`, `blocked`) ou réseau en panne : une entrée périmée est
-    servie avec `stale: true` ; sans entrée, l'erreur remonte (503 + `Retry-After`).
+    Passerelle indisponible (`waiting_human`, `blocked`), occupée plus de `READ_LOCK_TIMEOUT` secondes
+    par une tâche (`busy`) ou réseau en panne : une entrée périmée est servie avec `stale: true` ; sans
+    entrée, l'erreur remonte (503 + `Retry-After`).
 
     Une réponse servie par le cache porte `cached_at` (date de la lecture chez Auchan) ; une réponse
     lue à l'instant a `cached_at: null`. La génération du cache est notée avant la lecture : si une
@@ -42,8 +46,8 @@ def cached_read[F: Fresh](
         return hit[0]
     generation = cache.generation()
     try:
-        value = get_gateway(request).read(fetch)
-    except (GatewayUnavailable, NetworkError):
+        value = get_gateway(request).read(fetch, lock_timeout=READ_LOCK_TIMEOUT)
+    except (GatewayUnavailable, GatewayBusy, NetworkError):
         if hit is not None:
             return hit[0].model_copy(update={"stale": True})
         raise
