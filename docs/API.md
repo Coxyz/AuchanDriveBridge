@@ -388,6 +388,10 @@ aucune API produit JSON côté www.
 - `activeContexts` se construit depuis `GET /journey` : les contextes triés et séparés par une
   virgule ; chacun est `TYPE--{sellerId}__{CANAUX triés, séparés par __}`, ou `TYPE` seul s'il n'a
   pas de vendeur. Ex. : `GROCERY--{id}__PICK_UP,ONLINE,STORE--{id}__PICK_UP__SELF`.
+- Compte sans favori (aucune commande passée, cas du compte `dev`, relevé le 27/11/2026) : la page
+  fait toujours ~150 Ko, avec `.wishlist__content` (« L'option gain de temps ! … Commencer mes
+  achats ») et **aucun** `.wishlist-list__container`. `parse_favorites_page` y lit une liste vide ;
+  des vignettes produit hors rayon restent traitées comme un changement du site.
 
 ### Fidélité (Waaoh!)
 
@@ -406,3 +410,83 @@ La réponse de `GET /cart` (`cart.items[].product`) contient pour chaque ligne :
 `brand`, `eans`, `flags`, `flaps`, `images`, `name`, `purchasingStructure`, `references`
 (types `CUG_ADR`, `CUG_ARF`, `CUG`, `REF_BO_ARF`, `REF_FO_ARF`, `CUI`), `sellingStructure`
 (rayons, avec leurs noms) et `type`.
+
+---
+
+## 10. API locale (`auchan serve`)
+
+L'API de ce dépôt, **au-dessus** des routes ci-dessus : FastAPI, `127.0.0.1:8765` par défaut (toute
+autre adresse exige `--allow-lan`), un seul worker. Lancement, variables d'environnement et exemples
+`curl` : voir le README. Schéma interactif : `GET /docs` et `GET /openapi.json` (publics, schéma
+seulement).
+
+- Préfixe `/v1`. `Authorization: Bearer <jeton>` exigé partout sauf `GET /v1/health` (jetons de
+  `AUCHAN_API_TOKENS`, 32 caractères au moins, comparés à temps constant).
+- Une seule requête à la fois vers Auchan : lectures et tâches passent par la même passerelle
+  (`worker.py`) et le même verrou.
+- Montants en centimes. Corps reçus stricts : un champ inconnu → `422`.
+
+### Routes
+
+| Méthode et chemin | Corps / paramètres | Réponse | Appels à Auchan |
+|---|---|---|---|
+| `GET /v1/health` | `?check=1` (facultatif) | 200 `{state, last_success}` ; `state` = `ok`, `waiting_human` ou `blocked` | aucun ; avec `check=1`, vérifie la session (au plus une fois par minute) |
+| `GET /v1/products/search` | `q` (2 à 100 caractères) | 200 `{query, products[], stale, cached_at}` | `/recherche`, cache 10 min |
+| `GET /v1/products/{ref}` | `ref` = `C` + chiffres | 200 fiche complète ; 404 si inconnue | `/pr-{ref}`, cache 1 h |
+| `GET /v1/cart` | – | 200 `{cart_id, version, total_cents, lines[]}` | `/cart`, cache 1 min, vidé à la fin de chaque tâche d'écriture |
+| `GET /v1/favorites` | – | 200 `{shelves[]}` | favoris + fragments, cache 1 h |
+| `GET /v1/loyalty` | – | 200 cagnotte, bons, défis ; n° de carte masqué seulement | 2 pages, cache 1 h |
+| `GET /v1/slots/next` | – | 200 `{slot: {text, starts_at} \| null}` | `/fragment/slot`, cache 15 min ; **lecture seule** |
+| `PUT /v1/cart/items/{productId}` | `{offer_id, quantity, force?}` ; `quantity` = cible, 0 = retirer ; > 12 exige `force`, > 99 refusé | **202** `{job_id, status}` + `Location` ; 422 si plafond | par la tâche : panier relu puis `/cart/update` |
+| `POST /v1/cart/sync` | `{items: [{label, quantity?}]}` (1 à 100 articles, libellé ≤ 80 caractères) | **202** `{job_id, status}` + `Location` | par la tâche : panier lu une fois, candidats, un `/cart/update` groupé |
+| `GET /v1/jobs/{id}` | – | 200 `{id, kind, status, result, error, created_at, updated_at, attempts}` ; 404 | aucun (SQLite) |
+| `GET /v1/mappings` | – | 200 liste `{key, product_ref, product_id, offer_id, name, default_qty, unit_price_cents, stale}` | aucun |
+| `PUT /v1/mappings/{label}` | un candidat tel quel (`product_ref?`, `product_id`, `offer_id`, `name`, `unit_price_cents?`, `source?`) + `default_qty` (1 à 12) | 200 la correspondance (clé = libellé normalisé) | aucun |
+| `DELETE /v1/mappings/{label}` | – | 204 ; 404 si inconnue | aucun |
+
+`PUT /cart/items` et `POST /cart/sync` acceptent l'en-tête `Idempotency-Key` (1 à 100 caractères) :
+même clé et même corps → la même tâche ; autre corps → `409`. Clés et tâches terminées purgées après
+7 jours.
+
+**États d'une tâche** : `queued` → `running` → `done` | `needs_choice` (terminée, au moins un article
+à choisir) | `waiting_human` | `blocked` | `failed`. Au démarrage, une tâche restée `running` repasse
+`queued` ; trois essais au plus.
+
+**Statuts d'un article de synchro** (`result.items[]` : `label`, `key`, `status`, `product_id`,
+`name`, `before`, `after`, `reason`, `candidates`) : `updated`, `unchanged`, `needs_choice`
+(3 à 5 candidats, favoris puis recherche), `refused` (plafond par ligne, montant maximal
+`AUCHAN_MAX_CART_CENTS`, `prix_inconnu`), `unavailable` (refusé par Auchan ; correspondance gardée,
+marquée `stale`). La synchro ne baisse jamais une quantité et ne retire jamais une ligne.
+
+### Erreurs
+
+Corps toujours `{"error": "<code>", "detail": "<texte>"}`, jamais le corps d'une réponse d'Auchan ni
+une trace.
+
+| HTTP | `error` | Cas |
+|---|---|---|
+| 401 | `unauthorized` | jeton absent ou faux |
+| 404 | `not_found` | route, tâche, correspondance ou produit inconnu |
+| 405 | `method_not_allowed` | méthode non prévue |
+| 409 | `idempotency_conflict` | `Idempotency-Key` réutilisée avec un autre corps |
+| 422 | `invalid` | entrée invalide (emplacement et message seulement, jamais la valeur reçue) |
+| 422 | `limit_exceeded` | plafond de quantité par ligne |
+| 502 | `upstream` | erreur HTTP d'Auchan, page inattendue (`SchemaChanged`) |
+| 503 | `waiting_human` | session expirée (`Retry-After: 300`) |
+| 503 | `blocked` | blocage DataDome persistant (`Retry-After: 3600`) ; levé par `auchan unblock` puis redémarrage |
+| 503 | `network` | Auchan injoignable (`Retry-After: 30`) |
+| 500 | `internal` | erreur interne ; journal : type d'exception et chemin, sans trace |
+
+En `503`, les lectures servent le cache s'il existe, avec `stale: true`.
+
+**Aucune route** de commande, de paiement, de checkout ni de réservation de créneau (vérifié par un
+test sur les routes de l'application et sur `/openapi.json`).
+
+### Essai réel (27/11/2026, compte `dev`)
+
+`health` → `ok` ; `GET /docs` → 200 ; `GET /v1/cart` sans jeton → 401 ; recherche « lait » → 29
+produits ; `PUT /cart/items` (lait ×1) → 202 puis `done` ; même `Idempotency-Key` → même tâche, autre
+corps → 409 ; `sync` [« lait », « Pâtes »] → `needs_choice` (5 candidats chacun) ; `PUT /mappings/lait`
+→ 200 ; `sync` [« Lait » ×2, « pâtes »] → `lait` `updated` 1 → 2, `pates` `needs_choice` ; `sync`
+[« lait » ×2] → `unchanged`, tâche `done` ; retrait (`quantity: 0`) et `DELETE /mappings/lait` → panier
+vide. Aucun 403 DataDome.

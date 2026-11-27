@@ -3,7 +3,7 @@
 API personnelle non officielle pour Auchan Drive : recherche, panier et créneaux en HTTP pur,
 après une connexion manuelle unique dans Chrome. Pensée pour Home Assistant.
 
-> **Statut : preuve de faisabilité (POC).** Projet personnel, **non affilié à Auchan**.
+> **Statut : preuve de faisabilité (POC), avec une API locale.** Projet personnel, **non affilié à Auchan**.
 
 Piloter **son propre** compte Auchan Drive par programme, sans API officielle.
 
@@ -11,7 +11,7 @@ Piloter **son propre** compte Auchan Drive par programme, sans API officielle.
 e-mail, « Se souvenir de moi ». Ensuite, tout passe par les endpoints JSON internes du site,
 **en HTTP pur** (sans navigateur). Le navigateur reste en plan B, si DataDome refuse.
 
-> Usage personnel, faible volume, rythme humain (1,2 à 2,5 s entre deux requêtes).
+> Usage personnel, faible volume, rythme humain (0,8 à 1,5 s entre deux requêtes, une seule à la fois).
 > Les CGU d'Auchan interdisent l'extraction automatisée à des fins commerciales ou pour
 > entraîner une IA. Le risque concret, c'est un blocage du compte : ne force jamais un
 > challenge DataDome. **Le POC ne paie pas et ne valide aucune commande.**
@@ -21,11 +21,13 @@ e-mail, « Se souvenir de moi ». Ensuite, tout passe par les endpoints JSON int
 ```bash
 git clone git@github.com:Coxyz/AuchanDriveBridge.git
 cd AuchanDriveBridge
-uv sync
+uv sync --all-extras    # sur le Mac : avec les outils de bureau (extra `desktop`)
+uv sync                 # ailleurs (serveur, Raspberry Pi) : CLI HTTP et API seulement
 ```
 
-Le POC utilise le **Google Chrome installé** (`channel="chrome"`), donc aucun navigateur à
-télécharger. À défaut : `uv run playwright install chromium`.
+L'extra `desktop` (Playwright, cryptography) n'est utile qu'à `login`, `import-chrome`, `capture`
+et `--transport browser`. Ces commandes utilisent le **Google Chrome installé** (`channel="chrome"`),
+donc aucun navigateur à télécharger. À défaut : `uv run playwright install chromium`.
 
 ## Protocole de test (preuve de faisabilité)
 
@@ -77,36 +79,151 @@ uv run auchan status
 | `uv run auchan product C1815434 --images ./img --width 800` | La même fiche, plus les images téléchargées (JPEG ; sans `--width` : taille d'origine) | 1 + images |
 | `uv run auchan favorites` | « Mes produits préférés » par rayon : prix, disponibilité, référence, image | 1 + 1 par rayon |
 | `uv run auchan loyalty` | Cagnotte Waaoh!, échéance, bons à activer, défis (`--quick` : cagnotte seule) | 2 (1 avec `--quick`) |
+| `uv run auchan slots` | Prochain créneau de retrait (« Dès … »), en lecture seule | 1 |
 | `uv run auchan search "beurre" --json` | Résultats complets, avec l'URL de l'image | 1 |
 | `uv run auchan cart --json` / `--raw` | Panier simplifié / réponse brute d'Auchan (EAN, références, labels, rayons…) | 2 à 3 |
 
 `product` accepte une référence (`C…`), un chemin (`/…/pr-C…`) ou une URL. Toutes ces commandes
-acceptent `--json`, pratique pour Home Assistant. Images : `https://cdn.auchan.fr/media/<id>/B2CD/`
-donne l'original ; ajoute `?width=800&height=800&fit=pad&format=jpg` (ou `format=rw` pour du WebP)
-pour une version redimensionnée. Le CDN est public : pas besoin de cookies.
+acceptent `--json`. Images : `https://cdn.auchan.fr/media/<id>/B2CD/` donne l'original ; ajoute
+`?width=800&height=800&fit=pad&format=jpg` (ou `format=rw` pour du WebP) pour une version
+redimensionnée. Le CDN est public : pas besoin de cookies.
 
-Autres commandes : `cart`, `set <productId> <offerId> <qté>`, `set-store` (anonyme),
-`-v` pour voir chaque requête, `--profile <nom>` pour isoler une session.
+Autres commandes : `set <productId> <offerId> <qté>` (0 = retirer ; au-delà de 12, `--force`, jamais
+plus de 99), `set-store` (anonyme), `serve` (l'API, ci-dessous), `unblock` (lève le blocage DataDome
+de l'API), `-v` pour voir chaque requête, `--profile <nom>` pour isoler une session.
 
 Codes de sortie : `0` ok, `1` erreur, `2` action humaine nécessaire (connexion), `3` blocage DataDome.
+
+## API locale (`auchan serve`)
+
+Une API HTTP (FastAPI) au-dessus de la même logique que la CLI, pour Home Assistant ou un script.
+
+```bash
+export AUCHAN_API_TOKENS="$(python -c 'import secrets;print(secrets.token_urlsafe(32))')"
+uv run auchan --profile default serve          # http://127.0.0.1:8765, doc interactive sur /docs
+uv run auchan serve --port 9000                # autre port
+uv run auchan serve --host 0.0.0.0 --allow-lan # réseau local : refusé sans --allow-lan
+```
+
+- **Écoute locale uniquement** (`127.0.0.1`, `localhost` ou `::1`) ; toute autre adresse exige
+  `--allow-lan`. Un seul processus, un seul worker : jamais deux requêtes vers Auchan en même temps.
+- Le profil est celui de l'option globale `--profile` ; à défaut, `AUCHAN_API_PROFILE`.
+- Lancé à la main dans un Terminal (Ctrl-C pour arrêter). Les tâches et les correspondances sont
+  gardées dans `state/<profil>.db` (SQLite, `0600`).
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `AUCHAN_API_TOKENS` | **Obligatoire.** Jetons Bearer acceptés, séparés par des virgules, 32 caractères au moins chacun (un par client) | — |
+| `AUCHAN_API_PROFILE` | Profil Auchan, si `--profile` n'est pas donné | `default` |
+| `AUCHAN_MAX_CART_CENTS` | Montant maximal du panier après une synchro, en centimes | `30000` (300 €) |
+| `AUCHAN_MIN_DELAY` / `AUCHAN_MAX_DELAY` | Délai aléatoire entre deux requêtes vers Auchan, en secondes | `0.8` / `1.5` |
+| `AUCHAN_STATE_DIR` | Dossier des cookies et de la base | `state/` |
+
+**Journaux.** Une ligne par requête : méthode, chemin, statut (`GET /v1/cart 200`). Jamais la chaîne
+de requête (termes de recherche), l'adresse du client, le jeton ni le contenu d'une réponse. Une
+erreur interne n'écrit que le type de l'exception et le chemin, sans trace.
+
+### Routes
+
+Toutes sous `/v1` ; toutes exigent `Authorization: Bearer <jeton>` sauf `GET /v1/health`.
+Montants en centimes. Les lectures passent par un cache mémoire et portent `stale` et `cached_at`.
+
+```bash
+B=http://127.0.0.1:8765/v1; H="Authorization: Bearer $AUCHAN_API_TOKEN"
+
+curl -s $B/health                                  # {"state":"ok","last_success":"…"} — aucun appel à Auchan
+curl -s "$B/health?check=1"                        # vérifie la session chez Auchan (au plus 1 fois par minute)
+curl -s -H "$H" "$B/products/search?q=lait"        # recherche (cache 10 min)
+curl -s -H "$H" $B/products/C1178046               # fiche produit (cache 1 h)
+curl -s -H "$H" $B/cart                            # panier (cache 1 min, vidé après chaque écriture)
+curl -s -H "$H" $B/favorites                       # produits préférés (cache 1 h)
+curl -s -H "$H" $B/loyalty                         # fidélité (cache 1 h)
+curl -s -H "$H" $B/slots/next                      # prochain créneau, lecture seule (cache 15 min)
+
+# Écritures : 202 + tâche à suivre (en-tête Location: /v1/jobs/<id>)
+curl -s -X PUT -H "$H" -H 'Content-Type: application/json' -H 'Idempotency-Key: ha-001' \
+  -d '{"offer_id":"<offerId>","quantity":2}' $B/cart/items/<productId>   # quantité cible, 0 = retirer
+curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+  -d '{"items":[{"label":"lait","quantity":2},{"label":"pâtes"}]}' $B/cart/sync
+curl -s -H "$H" $B/jobs/<job_id>                   # queued → running → done | needs_choice | …
+
+# Correspondances libellé → produit (base locale, aucun appel à Auchan)
+curl -s -H "$H" $B/mappings
+curl -s -X PUT -H "$H" -H 'Content-Type: application/json' \
+  -d '{"product_ref":"C1178046","product_id":"<productId>","offer_id":"<offerId>","name":"Lait demi-écrémé UHT","unit_price_cents":759,"source":"search","default_qty":1}' \
+  $B/mappings/lait
+curl -s -X DELETE -H "$H" $B/mappings/lait          # 204, puis 404 si elle n'existe plus
+```
+
+**Synchroniser une liste** (`POST /cart/sync`) : chaque libellé est normalisé (minuscules, sans
+accents ni espaces superflus : « Pâtes » → `pates`) puis cherché dans la table de correspondances.
+La synchro **ne baisse jamais une quantité et ne retire jamais une ligne** ; elle monte seulement
+jusqu'à la quantité voulue (`quantity`, sinon `default_qty` de la correspondance). Chaque article
+du résultat a un statut :
+
+| Statut | Sens |
+|---|---|
+| `updated` | quantité montée (`before` → `after`) |
+| `unchanged` | déjà au moins à la quantité voulue |
+| `needs_choice` | libellé inconnu : 3 à 5 `candidates` (favoris d'abord, puis recherche) |
+| `refused` | plafond par ligne, montant maximal du panier ou prix inconnu (`reason`) |
+| `unavailable` | Auchan refuse le produit (rupture, offre changée) : correspondance marquée `stale` |
+
+Pour un libellé inconnu, recopie tel quel un des `candidates` dans `PUT /mappings/{libellé}` en
+ajoutant `default_qty` : la synchro suivante l'utilise. Une tâche dont un article reste à choisir se
+termine en `needs_choice`.
+
+**Suivre une tâche.** Interroge `GET /v1/jobs/{id}` toutes les secondes environ jusqu'à `done`,
+`needs_choice` ou `failed`. `waiting_human` : session expirée, refais `import-chrome` ; la tâche est
+gardée et repart dès que le serveur relit une session valide (tâche suivante ou `GET
+/v1/health?check=1`). `blocked` : DataDome, voir plus bas. Une tâche interrompue par un redémarrage
+repart d'elle-même, sans doublon (quantités cibles, panier relu).
+
+**Idempotence.** En-tête `Idempotency-Key` facultatif sur `PUT /cart/items` et `POST /cart/sync` :
+même clé et même corps → la même tâche (202) ; même clé, autre corps → `409`. Clés et tâches
+terminées gardées 7 jours.
+
+**Erreurs.** Toujours un corps `{"error": "<code>", "detail": "<texte>"}` :
+
+| HTTP | `error` | Quand |
+|---|---|---|
+| 401 | `unauthorized` | jeton absent ou faux |
+| 404 | `not_found` | route, tâche, correspondance ou produit inconnu |
+| 409 | `idempotency_conflict` | `Idempotency-Key` déjà utilisée avec un autre corps |
+| 422 | `invalid` / `limit_exceeded` | entrée invalide ; plafond dépassé (12 par ligne sans `force`, 99 au plus) |
+| 502 | `upstream` | Auchan a répondu une erreur ou une page inattendue |
+| 503 | `waiting_human` / `blocked` / `network` | session expirée, blocage DataDome, Auchan injoignable ; avec `Retry-After`. Les lectures servent alors le cache s'il existe (`stale: true`) |
+| 500 | `internal` | erreur interne (journalisée sans trace) |
+
+**Blocage DataDome.** Un 403 DataDome passe la passerelle en `blocked`, enregistré dans la base :
+plus aucune requête vers Auchan, même après un redémarrage. Résous le challenge à la main dans
+Chrome, puis `uv run auchan --profile <nom> unblock` et relance `serve`.
+
+**Aucune route ne commande, ne paie, ne réserve de créneau ni n'entre dans le checkout.** Il n'en
+existe pas, et un test vérifie qu'aucune n'apparaît ni dans l'application ni dans `/openapi.json`.
 
 ## Comment ça marche
 
 ```
-cli.py ──► client.py (métier : session, drive, recherche, panier)
-               │
-               ▼
-          transport.py
-           ├─ HttpTransport    : httpx + cookies exportés (state/<profil>.storage.json)
-           └─ BrowserTransport : fetch() dans le vrai Chrome du profil (plan B)
-browser.py : login manuel, capture réseau      routes.py : captures → catalogue
+cli/ (auchan) ─┐                      ┌─ api/ (FastAPI) ── worker.py (un thread, file SQLite)
+               └──► services/ ◄───────┘
+                   (panier, synchro, correspondances)
+                        │
+                        ▼
+domain/ (modèles, plafonds, plan de synchro : pur)     storage/ (SQLite : tâches, correspondances, état)
+                        │
+                        ▼
+auchan/ (client du site : session, catalogue, panier, compte ; parsing/ par page)
+  transport.py ├─ HttpTransport    : httpx + cookies exportés (state/<profil>.storage.json)
+               └─ BrowserTransport : fetch() dans le vrai Chrome du profil (plan B)
+desktop/ (Mac) : login, capture réseau, import des cookies Chrome, captures → catalogue
 ```
 
 Points clés, observés sur le site (voir `docs/API.md`) :
 - **Choix du drive** : `POST /journey/update` (formulaire). Sans drive, ni prix ni stock.
-- **Panier** : `GET /cart`, puis `POST /cart/update` avec une **quantité cible** (idempotent).
-  Pour modifier ou retirer une ligne, il faut **l'`id` de la ligne**, sinon erreur 500.
-  Le panier est toujours relu avant chaque écriture : le site fait foi.
+- **Panier** : `GET /cart`, puis `POST /cart/update` avec une **quantité cible** (idempotent),
+  plusieurs articles par requête. Pour modifier ou retirer une ligne, il faut **l'`id` de la
+  ligne**, sinon erreur 500. Le panier est toujours relu avant chaque écriture : le site fait foi.
 - **Quantité réelle ≠ demandée** si le stock manque : le client compare les deux.
 - **Session** : `connect.sid` dure 24 h. `GET /auth/silent-check-sso` rejoue l'OIDC
   `prompt=none` avec les cookies Keycloak (« Se souvenir de moi »), sans captcha.
@@ -115,24 +232,32 @@ Points clés, observés sur le site (voir `docs/API.md`) :
 
 ## Catalogue des routes
 
-`docs/API.md` recense environ 120 routes trouvées en anonyme (JS du site, configs publiques,
+`docs/API.md` recense environ 120 routes du site trouvées en anonyme (JS du site, configs publiques,
 GET de vérification) : drive, recherche, fiche produit, panier, créneaux, commandes, favoris,
-fidélité. Son §5 liste ce qu'il reste à observer **une fois connecté** avec `auchan capture`.
+fidélité. Son §10 décrit l'API locale.
 
 À savoir :
 - Les fragments HTML (`/offering-contexts`, `/slot/days/21`…) exigent les en-têtes
   `Accept: application/crest` et `X-Crest-Renderer: <x>-renderer`, sinon ils répondent 404.
 - `api.auchan.fr` (passerelle Gravitee : checkout, créneaux, commandes) n'a **pas** été appelé.
-  Ce sera une décision explicite, à prendre après la capture connectée. Le POC n'utilise que
-  `www.auchan.fr`.
+  Ce sera une décision explicite. Le POC n'utilise que `www.auchan.fr`.
+
+## Tests
+
+```bash
+uv run pytest -q          # fixtures anonymisées (tests/fixtures/), aucun appel réseau
+uv run ruff check .
+```
 
 ## Sécurité
 
-- `state/` contient tes cookies de session, c'est-à-dire **l'accès à ton compte**. Il est créé
-  en `0700`, avec des fichiers en `0600`, et ignoré par git. Ne le copie nulle part.
+- `state/` contient tes cookies de session, c'est-à-dire **l'accès à ton compte**, et la base de
+  l'API. Il est créé en `0700`, avec des fichiers en `0600`, et ignoré par git. Ne le copie nulle part.
 - `captures/` contient des données personnelles (commandes, adresse). Sont masqués : les
   en-têtes `Cookie`, `Authorization` et `X-Gravitee-Api-Key`, les corps de la page de
   connexion, les JWT, et les champs `*token*`, `*apiKey*`, `*secret*` et `password` (JSON,
   HTML ou formulaire).
 - Aucun mot de passe n'est stocké : la connexion se fait à la main dans Chrome.
-- Garde-fou : au-delà de 12 unités par ligne, il faut `--force`.
+- Garde-fous : au-delà de 12 unités par ligne, il faut `--force` (`force` dans l'API), jamais plus de
+  99 ; la synchro refuse ce qui dépasserait `AUCHAN_MAX_CART_CENTS`.
+- Les jetons d'API ne sont jamais journalisés ; comparés à temps constant.

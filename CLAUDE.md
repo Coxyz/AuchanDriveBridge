@@ -2,12 +2,13 @@
 
 API personnelle **non officielle** au-dessus d'Auchan Drive (auchan.fr), pour faire ses courses
 par programme depuis Home Assistant. Statut : **preuve de faisabilité (POC) validée** sur un vrai
-compte, le 24/11/2026.
+compte, le 24/11/2026 ; code réorganisé en couches et **API locale FastAPI** (`auchan serve`), essayée
+sur le compte `dev` le 27/11/2026 (branche `feat/api`, pas encore fusionnée).
 
 - Dépôt : `git@github.com:Coxyz/AuchanDriveBridge.git` (**privé**), branche `main`.
 - Dossier local : `/Users/alexandre/Documents/Dev/HomeAssistant/auchan-drive`.
 - Langue : **tout en français** (réponses, commentaires, docs, messages de commit).
-- Détail des routes de l'API interne : [docs/API.md](docs/API.md). Usage : [README.md](README.md).
+- Détail des routes du site : [docs/API.md](docs/API.md) (§10 : l'API locale). Usage : [README.md](README.md).
 
 ## Règles impératives (demandées par l'utilisateur)
 
@@ -57,24 +58,34 @@ Chrome habituel) ou `auchan login` (Chrome dédié piloté par Playwright).
 
 ```
 auchan_drive/
-  cli.py           CLI `auchan` (argparse)
-  client.py        métier : session, drive, recherche, panier, produit, favoris, fidélité
-  transport.py     HttpTransport (httpx + cookies state/) | BrowserTransport (fetch() dans Chrome)
-                   rythme humain, détection DataDome, en-têtes « crest » des fragments
-  domain/          modèles, erreurs, plafonds (pur, sans I/O)
-  parsing_json.py  parsing JSON strict (SchemaChanged si un champ disparaît), provisoire
-  parsing.py       parsing HTML : vignettes, fiche produit, favoris, fidélité, URL d'images
-  browser.py       Playwright : login manuel, connexion par cookies Keycloak, capture réseau
-                   (secrets masqués : JWT, *token*, *apiKey*, password)
-  chrome_import.py import des SEULS cookies Keycloak du Chrome macOS (trousseau « Chrome Safe Storage »)
-  routes.py        captures JSONL → catalogue de routes en Markdown
-  config.py        chemins (state/, captures/), profils, délais, plafond de quantité (12)
-docs/API.md        catalogue des routes (§1-6 anonyme, §7 connecté, §8 capture, §9 produit/favoris/fidélité)
-state/             <profil>.storage.json (cookies, 0600), <profil>.browser.json (UA), <profil>.chrome-profile/
+  config.py        chemins (state/, captures/), profils, délais (0,8–1,5 s), ApiSettings (variables AUCHAN_API_*)
+  domain/          pur Python, sans I/O : models.py, errors.py, limits.py (12 par ligne, 99 avec force,
+                   montant max), sync.py (plan_sync, normalisation des libellés)
+  auchan/          adaptateur du site : transport.py (HttpTransport | BrowserTransport, rythme, DataDome,
+                   en-têtes crest), session.py, catalog.py, cart.py, account.py, client.py (façade)
+    parsing/       un module par page : search, product, favorites, loyalty, cart (JSON), slot, store, images
+  services/        cas d'usage partagés CLI/API : cart.py (quantités, synchro), mapping.py (candidats)
+  storage/         SQLite state/<profil>.db (WAL, 0600) : db.py, jobs.py, mappings.py, state.py
+  worker.py        AuchanGateway : seul client, seul verrou, un thread worker, états ok/waiting_human/blocked
+  api/             FastAPI : app.py (create_app), auth.py, cache.py, errors.py, schemas.py,
+                   server.py (enveloppe ASGI + journaux sans données), routers/ (13 routes /v1)
+  cli/             main.py (argparse, codes de sortie) ; commands/ : session, catalog, cart, account,
+                   tools (login, import-chrome, capture, routes, unblock), serve
+  desktop/         Mac seulement (extra `desktop`) : browser.py (Playwright : login, capture, secrets
+                   masqués), chrome_import.py (cookies Keycloak du Chrome macOS), routes.py (captures → Markdown)
+tests/             unit/ et api/ (pytest, respx, TestClient) ; fixtures/ anonymisées (voir son README)
+scripts/           anonymize.py, capture_fixtures.py
+docs/API.md        routes du site (§1-9) et API locale (§10)
+state/             <profil>.storage.json (cookies, 0600), <profil>.browser.json (UA), <profil>.db, <profil>.chrome-profile/
 captures/          captures réseau JSONL (données perso, 0600)
 ```
 
-**Compte de développement** : profil `dev`, compte poubelle, usage libre sauf règles 1, 4 et 5.
+Règles de dépendance : `domain` ne dépend de rien ; `auchan` → `domain` ; `services` → `domain` et des
+protocoles ; `api` et `cli` → `services` ; `desktop` importé à la demande par la CLI seulement.
+
+**Compte de développement** : profil `dev`, compte poubelle (sans commande, donc sans favori ni carte de
+fidélité), usage libre sauf règles 1, 4 et 5. **Tout essai sur le site passe par `--profile dev`**, jamais
+`default`. Laisser son panier vide après usage.
 
 Profils : `default` (compte réel, session propre au POC, indépendante du Chrome de l'utilisateur)
 et `anon` (tests sans compte, drive de test Tolbiac, seller `335887d0-…`, magasin 6197).
@@ -82,17 +93,26 @@ et `anon` (tests sans compte, drive de test Tolbiac, seller `335887d0-…`, maga
 ## Commandes
 
 ```bash
-uv sync --all-extras                   # `login`, `import-chrome` et `capture` exigent l'extra desktop (`--extra desktop`)
+uv sync --all-extras                   # Mac ; `uv sync` seul sans les outils de bureau (login, import-chrome, capture)
 uv run auchan import-chrome            # ou : uv run auchan login
 uv run auchan status | refresh | cart [--json|--raw]
 uv run auchan search "lait" [--json]   | product C1815434 [--json] [--images DIR --width 800]
-uv run auchan favorites [--json]       | loyalty [--json] [--quick]
-uv run auchan set <productId> <offerId> <qté>   # 0 = retirer ; > 12 exige --force
+uv run auchan favorites [--json]       | loyalty [--json] [--quick] | slots [--json]
+uv run auchan set <productId> <offerId> <qté>   # 0 = retirer ; > 12 exige --force, > 99 refusé
 uv run auchan smoke [--query "pâtes"]  # test de bout en bout, panier inchangé à la fin
 uv run auchan capture                  # Chrome dédié connecté, enregistre les routes
 uv run auchan routes captures/*.jsonl --out <fichier hors dépôt>
+AUCHAN_API_TOKENS=<jeton ≥ 32 car.> uv run auchan --profile dev serve [--host 127.0.0.1] [--port 8765] [--allow-lan]
+uv run auchan --profile dev unblock    # lève le blocage DataDome persistant de l'API (puis relancer serve)
+uv run pytest -q && uv run ruff check .
 # options globales : --profile <nom>  --transport http|browser  -v
 ```
+
+`serve` : réglages de `ApiSettings.from_env()` (`AUCHAN_API_TOKENS`, `AUCHAN_API_PROFILE`,
+`AUCHAN_MAX_CART_CENTS`), `--profile` l'emporte ; refus de toute adresse non locale sans `--allow-lan` ;
+un seul worker ; journal d'accès maison (méthode, chemin, statut, sans chaîne de requête) et aucune
+trace d'exception dans les journaux (`api/server.py`). Essai réel : lancer le serveur en tâche de fond,
+jeton dans une variable du seul processus, jamais dans un fichier versionné ; l'arrêter à la fin.
 
 Codes de sortie : 0 ok, 1 erreur, 2 humain nécessaire (connexion), 3 blocage DataDome.
 
@@ -108,40 +128,49 @@ Codes de sortie : 0 ok, 1 erreur, 2 humain nécessaire (connexion), 3 blocage Da
 - Chrome ≥ 136 refuse l'automatisation du profil par défaut : on n'utilise jamais le Chrome
   personnel de l'utilisateur, seulement un profil dédié (`state/<profil>.chrome-profile`).
 - Les fragments HTML exigent `Accept: application/crest` + `X-Crest-Renderer: <x>-renderer`, sinon 404.
+- Un hook bloque `cat/head/tail/sed/awk/grep/rg` sur les sources en Bash : Read, Serena, ou un petit
+  script Python.
+- Une CLI lancée pendant que `serve` tourne réécrit `state/<profil>.storage.json` : le serveur le relit
+  (« fichier de cookies modifié par un autre processus »), c'est prévu.
 
 ## Ce qui reste à faire (par priorité)
 
-1. **Commiter et pousser** le travail en cours, s'il ne l'est pas encore (`git status`) :
-   `import-chrome`, session indépendante, favoris, fidélité, fiche produit et images, correctifs
-   de capture, ce `CLAUDE.md`.
-2. **Durée de vie de la session** : relancer `uv run auchan refresh` à J+1 et J+7, puis noter
+1. **Revue et fusion de `feat/api`** : revue de toute la branche, puis fusion dans `main` et push
+   **seulement avec l'accord de l'utilisateur**.
+2. **Session du vrai compte** à réimporter dans le profil `default` (`uv run auchan import-chrome`,
+   lancé par l'utilisateur dans son Terminal).
+3. **Intégration Home Assistant** (prochaine étape) : liste de courses → `POST /v1/cart/sync` ;
+   capteurs (cagnotte, prochain créneau, santé de la session via `/v1/health`) ; notifications
+   actionnables pour `needs_choice` et quand une connexion humaine est nécessaire. Puis un serveur MCP
+   limité à la lecture et au panier.
+4. **Favoris synthétiques** : vérifier `tests/fixtures/favorites_page.html` et `favorites_fragment.html`
+   contre le HTML réel d'un compte qui a des favoris (le vrai compte, en **lecture seule**). Même chose
+   pour les fixtures fidélité « avec carte ».
+5. **Durée de vie de la session** : relancer `uv run auchan refresh` à J+1 et J+7, puis noter
    la durée réelle de la session Keycloak « Se souvenir de moi ».
-3. **Vérifier sur le téléphone** qu'un produit ajouté en HTTP apparaît dans l'app Auchan. Penser
+6. **Vérifier sur le téléphone** qu'un produit ajouté en HTTP apparaît dans l'app Auchan. Penser
    à l'ajouter **puis à le retirer**.
-4. **Historique des commandes** : capturer `/client/mes-commandes` (pas encore visité) pour
+7. **Historique des commandes** : capturer `/client/mes-commandes` (pas encore visité) pour
    apprendre « intention → produit » (ex. « lait » → la référence habituelle).
-5. **Créneaux** : commande `slots` en lecture seule à partir de `/fragment/slot` (prochain
-   créneau). La liste complète passe par un brouillon de commande : uniquement en action explicite.
-6. **Couche API** (FastAPI), d'après le pré-mortem :
-   - lectures synchrones avec cache : `GET /health`, `/products/search`, `/cart`, `/favorites`, `/loyalty`, `/slots/next` ;
-   - écritures asynchrones (réponse 202) : `PUT /cart/items/{id}` avec `Idempotency-Key`, et
-     `POST /cart/sync` (liste HA → panier) ;
-   - un seul worker et une file d'attente SQLite ; relire le panier avant toute écriture ;
-   - états `WAITING_HUMAN` / `NEEDS_CHOICE`, plafonds de quantité et de montant ;
-   - **aucune** route de validation de commande. Jeton Bearer par client.
-7. **Home Assistant** : liste de courses → `/cart/sync` ; capteurs (cagnotte, prochain
-   créneau, santé de la session) ; notifications actionnables si une connexion humaine est
-   nécessaire. Puis un serveur MCP limité à la lecture et au panier.
-8. **Tests** : pytest sur des pages HTML et JSON anonymisées (fixtures sans données perso),
-   plus un `smoke` quotidien qui alimente un `binary_sensor` HA.
-9. **Plus tard, déploiement** sur Boxyz (géré par le MCP Clixz) : catégorie `automation`, à
+8. **Créneaux** : `slots` et `GET /v1/slots/next` lisent le prochain créneau. La liste complète passe
+   par un brouillon de commande : uniquement en action explicite.
+9. **Tests** : un `smoke` quotidien qui alimente un `binary_sensor` HA.
+10. **Plus tard, déploiement** sur Boxyz (géré par le MCP Clixz) : catégorie `automation`, à
    côté de Home Assistant. Le serveur est à domicile, donc avec une IP résidentielle, ce qui
    compte face à DataDome. Le client HTTP pur s'adapte bien au compose durci
-   (`cap_drop: ALL`, non root). Chromium, utile en secours, se marie mal avec ce durcissement.
+   (`cap_drop: ALL`, non root ; `uv sync` sans l'extra `desktop`). Chromium, utile en secours, se
+   marie mal avec ce durcissement. `serve --host 0.0.0.0 --allow-lan` dans le conteneur.
    L'utilisateur veut d'abord tout faire tourner **en local sur son Mac**.
-10. Décider si l'on utilise `api.auchan.fr` (checkout, coupons, substitutions) : voir la règle 6.
+11. Décider si l'on utilise `api.auchan.fr` (checkout, coupons, substitutions) : voir la règle 6.
+
+Fait : couche API (ancienne étape 6) — lectures avec cache, écritures en tâches 202 avec
+`Idempotency-Key`, `POST /cart/sync` et table de correspondances, file SQLite et un seul worker,
+états `waiting_human` / `blocked`, plafonds de quantité et de montant, aucune route de commande.
 
 ## Historique
 
 - Conversation d'origine : `0142345e-cd38-4e69-b194-53667fc11ebf` (24/11/2026).
 - Commits : `519b47f` (commit initial de GitHub), `f0f3b4e` (POC HTTP pur + plan B navigateur).
+- Conception et plan de la réorganisation + API (26/11/2026) : hors dépôt, dans
+  `~/Documents/Claude/plans/auchan-drive/`. Travail sur la branche **`feat/api`** (16 tâches, dont la
+  commande `serve` et l'essai réel du 27/11/2026), **pas encore fusionnée** dans `main`.
