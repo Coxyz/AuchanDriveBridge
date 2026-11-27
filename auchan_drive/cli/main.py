@@ -9,7 +9,7 @@ from .. import config
 from ..auchan.client import AuchanClient
 from ..auchan.transport import make_transport
 from ..domain.errors import AuchanError, DataDomeChallenge, NeedsHuman, NotAuthenticated
-from .commands import account, cart, catalog, session, tools
+from .commands import account, cart, catalog, serve, session, tools
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     tools.add_routes(sub)
     account.add_slots(sub)
     tools.add_unblock(sub)
+    serve.add_serve(sub)
     return parser
 
 
