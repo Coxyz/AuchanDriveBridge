@@ -14,7 +14,11 @@ from .commands import account, cart, catalog, serve, session, tools
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="auchan", description="POC : piloter son compte Auchan Drive par programme.")
-    parser.add_argument("--profile", default="default", help="profil de session dans state/ (défaut : default)")
+    parser.add_argument(
+        "--profile",
+        default=None,
+        help="profil de session dans state/ (défaut : default ; pour serve : AUCHAN_API_PROFILE, sinon default)",
+    )
     parser.add_argument("--transport", choices=["http", "browser"], default="http", help="http = sans navigateur (défaut)")
     parser.add_argument("-v", "--verbose", action="store_true", help="affiche chaque requête")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -43,7 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    profile = config.Profile(args.profile)
+    # `None` = option absente : `serve` se rabat alors sur AUCHAN_API_PROFILE (voir commands/serve.py).
+    profile = config.Profile(args.profile or "default")
 
     try:
         if getattr(args, "standalone", False):

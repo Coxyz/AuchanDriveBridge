@@ -75,6 +75,31 @@ def test_serve_defauts(appels):
     assert app.app.state.settings.profile == "default"
 
 
+def test_serve_profil_lu_dans_l_environnement_sans_option(appels, monkeypatch):
+    monkeypatch.setenv("AUCHAN_API_PROFILE", "dev")
+    assert main(["serve"]) == 0
+    assert appels[0][0].app.state.settings.profile == "dev"
+
+
+def test_serve_option_profil_l_emporte_sur_l_environnement(appels, monkeypatch):
+    monkeypatch.setenv("AUCHAN_API_PROFILE", "dev")
+    assert main(["--profile", "x", "serve"]) == 0
+    assert appels[0][0].app.state.settings.profile == "x"
+
+
+def test_autres_commandes_ignorent_auchan_api_profile(monkeypatch, tmp_path, capsys):
+    # `unblock` (sans réseau) agit sur le profil `default`, pas sur celui de la variable de l'API.
+    monkeypatch.setenv("AUCHAN_API_PROFILE", "dev")
+    assert main(["unblock"]) == 0
+    assert (tmp_path / "default.db").exists()
+    assert not (tmp_path / "dev.db").exists()
+
+
+def test_serve_allow_lan_explique_toutes_les_interfaces(appels, capsys):
+    assert main(["serve", "--host", "0.0.0.0", "--allow-lan"]) == 0
+    assert "toutes les interfaces" in capsys.readouterr().err
+
+
 def test_serve_sans_jeton_refuse_de_demarrer(appels, monkeypatch, capsys):
     monkeypatch.delenv("AUCHAN_API_TOKENS")
     assert main(["serve"]) == 1

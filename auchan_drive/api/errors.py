@@ -23,6 +23,7 @@ from ..domain.errors import (
     SchemaChanged,
 )
 from ..worker import GatewayState, GatewayUnavailable
+from .server import route_template
 
 log = logging.getLogger("auchan_drive.api")
 
@@ -104,7 +105,8 @@ async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
 
 
 async def _internal(request: Request, exc: Exception) -> JSONResponse:
-    log.error("erreur interne (%s) sur %s %s", type(exc).__name__, request.method, request.url.path)
+    # Gabarit de route, jamais le chemin brut (libellés, références).
+    log.error("erreur interne (%s) sur %s %s", type(exc).__name__, request.method, route_template(request.scope))
     return error_response(500, "internal", "erreur interne")
 
 

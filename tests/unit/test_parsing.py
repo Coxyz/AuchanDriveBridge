@@ -200,31 +200,47 @@ def test_parse_loyalty_infos_courtes_sans_montant():
     assert loy.card_number_masked is None
 
 
-def test_parse_favorites_page_trop_grosse_sans_rayon():
+@pytest.mark.parametrize("html", ["<html></html>", "<html>" + "x" * 50_001 + "</html>"])
+def test_parse_favorites_page_sans_rayon_ni_etat_vide(html):
+    # Ni rayon ni marqueur de l'état vide : la page a changé (ou ce n'est pas la bonne), jamais « aucun favori ».
     with pytest.raises(SchemaChanged, match="aucun rayon"):
-        parse_favorites_page("<html>" + "x" * 50_001 + "</html>")
-    assert parse_favorites_page("<html></html>") == []
+        parse_favorites_page(html)
 
 
-# État vide relevé le 27/11/2026 sur le compte `dev` (aucune commande, donc aucun favori) : page complète
-# (~150 Ko) avec `.wishlist__content` et son appel à l'action, sans aucun `.wishlist-list__container`.
-_PAGE_FAVORIS_VIDE = (
-    "<html><head><!--" + "x" * 60_000 + "--></head><body><div class='wishlist'>"
-    "<nav class='wishlist__tabs'>Mes produits préférés Mes listes</nav>"
-    "<main class='wishlist__content'>L'option gain de temps ! Retrouvez ici tous les produits que vous"
-    " commandez régulièrement. <a href='/'>Commencer mes achats</a>{tuiles}</main></div></body></html>"
+def test_parse_favorites_page_vide_compte_sans_commande(load_fixture):
+    # Page minimale reconstituée d'après la page réelle du compte `dev` (27/11/2026), voir fixtures/README.md.
+    assert parse_favorites_page(load_fixture("favorites_empty.html")) == []
+
+
+@pytest.mark.parametrize(
+    "marqueur",
+    ["Commencer mes achats", "Ils s'ajoutent automatiquement au fur et à mesure de vos commandes."],
 )
+def test_parse_favorites_page_vide_un_seul_marqueur_suffit(marqueur):
+    html = f"<div class='wishlist'><main class='wishlist__content'><p>{marqueur}</p></main></div>"
+    assert parse_favorites_page(html) == []
 
 
-def test_parse_favorites_page_vide_compte_sans_commande():
-    assert parse_favorites_page(_PAGE_FAVORIS_VIDE.format(tuiles="")) == []
+def test_parse_favorites_page_contenu_sans_marqueur_signale_un_changement():
+    html = "<div class='wishlist'><main class='wishlist__content'><p>Nouveau texte</p></main></div>"
+    with pytest.raises(SchemaChanged, match="aucun rayon"):
+        parse_favorites_page(html)
+
+
+def test_parse_favorites_page_rayon_differe_hors_conteneur_signale_un_changement(load_fixture):
+    # Un `.js-favoriteLazy` sans conteneur de rayon, même avec le texte de l'état vide : structure changée.
+    html = load_fixture("favorites_empty.html").replace(
+        "</main>", "<div class='js-favoriteLazy' data-category-id='n12'></div></main>"
+    )
+    with pytest.raises(SchemaChanged, match="aucun rayon"):
+        parse_favorites_page(html)
 
 
 def test_parse_favorites_page_tuiles_hors_rayon_signale_un_changement(load_fixture):
     # Des vignettes produit sans conteneur de rayon : la structure a changé, pas « aucun favori ».
-    tuiles = load_fixture("search_lait.html")
+    html = load_fixture("favorites_empty.html").replace("</main>", load_fixture("search_lait.html") + "</main>")
     with pytest.raises(SchemaChanged, match="aucun rayon"):
-        parse_favorites_page(_PAGE_FAVORIS_VIDE.format(tuiles=tuiles))
+        parse_favorites_page(html)
 
 
 def test_image_url():

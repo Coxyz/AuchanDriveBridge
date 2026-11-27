@@ -29,8 +29,9 @@ a pas, et commander est interdit.
 - `favorites_fragment.html` : 3 vraies vignettes produit copiées de `search_lait.html`.
 
 À vérifier un jour contre le vrai HTML d'un compte qui a des favoris. L'état **vide** (compte sans
-commande), lui, a été relevé sur le compte `dev` le 27/11/2026 : il est reproduit en ligne dans
-`tests/unit/test_parsing.py` (`_PAGE_FAVORIS_VIDE`).
+commande), lui, a été relevé sur le compte `dev` le 27/11/2026 : `favorites_empty.html` en est une
+reconstitution **minimale** (structure `.wishlist` / `.wishlist__tabs` / `.wishlist__content` et textes
+de l'état vide recopiés de la page réelle, sans le reste de la page de ~150 Ko ni aucune donnée du compte).
 
 `loyalty_infos_carte.html` et `loyalty_page_carte.html` sont aussi **synthétiques** : le compte jetable n'a
 pas de carte de fidélité. Ils reproduisent la structure lue par `parse_loyalty` (cagnotte, date, numéro de

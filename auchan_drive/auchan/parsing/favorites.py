@@ -11,19 +11,28 @@ from ...domain.models import FavoriteShelf
 from ._html import text as _text
 from .search import parse_search
 
+# Textes de l'état vide, relevés sur la page réelle du compte `dev` le 27/11/2026 (compte sans commande).
+_EMPTY_MARKERS = ("Commencer mes achats", "Ils s'ajoutent automatiquement")
+
+
+def _is_empty_state(soup: BeautifulSoup) -> bool:
+    """« Aucun favori » seulement sur preuve positive : `.wishlist__content` avec un texte de l'état vide,
+    sans rayon différé ni vignette produit. Tout le reste est un changement du site."""
+    content = soup.select_one(".wishlist__content")
+    if content is None or soup.select_one(".js-favoriteLazy") is not None or parse_search(str(content)):
+        return False
+    text = " ".join(content.get_text(" ", strip=True).split())
+    return any(marker in text for marker in _EMPTY_MARKERS)
+
 
 def parse_favorites_page(html: str) -> list[tuple[FavoriteShelf, bool]]:
     """Rayons de « Mes produits préférés ». Renvoie (rayon, à_charger_par_fragment)."""
     soup = BeautifulSoup(html, "html.parser")
     containers = soup.select(".wishlist-list__container")
     if not containers:
-        # Compte sans favori (ils naissent des commandes passées) : `.wishlist__content` présent, avec
-        # son appel à l'action, sans aucune vignette produit. Relevé sur le compte `dev` le 27/11/2026.
-        content = soup.select_one(".wishlist__content")
-        if content is not None and not parse_search(str(content)):
+        if _is_empty_state(soup):
             return []
-        if len(html) > 50_000:
-            raise SchemaChanged("page des favoris : aucun rayon trouvé (le site a peut-être changé)")
+        raise SchemaChanged("page des favoris : aucun rayon trouvé (le site a peut-être changé)")
     shelves = []
     for cont in containers:
         title = _text(cont.select_one(".wishlist-shelves__title"))

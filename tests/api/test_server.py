@@ -9,6 +9,7 @@ import sys
 from fastapi.testclient import TestClient
 
 from auchan_drive.api import server
+from tests.api.conftest import AUTH
 
 
 def _app_qui_plante(env):
@@ -47,6 +48,39 @@ def test_journal_d_acces_sans_chaine_de_requete(env, caplog):
     assert r.status_code == 200
     lignes = [rec.getMessage() for rec in caplog.records if rec.name == "auchan_drive.access"]
     assert lignes == ["GET /v1/health 200"]
+
+
+def _lignes_d_acces(caplog) -> list[str]:
+    return [rec.getMessage() for rec in caplog.records if rec.name == "auchan_drive.access"]
+
+
+def test_journal_d_acces_gabarit_de_route_jamais_le_chemin_brut(env, caplog):
+    client = TestClient(server.SafeASGI(env.app))
+    with caplog.at_level(logging.INFO, logger="auchan_drive.access"):
+        client.put(
+            "/v1/mappings/lait demi écrémé",
+            headers=AUTH,
+            json={"product_id": "p1", "offer_id": "o-p1", "name": "Lait", "default_qty": 1},
+        )
+        client.delete("/v1/mappings/lait demi écrémé", headers=AUTH)
+        client.get("/v1/products/C123", headers=AUTH)
+        client.get("/v1/jobs/inconnue", headers=AUTH)
+    assert _lignes_d_acces(caplog) == [
+        "PUT /v1/mappings/{label} 200",
+        "DELETE /v1/mappings/{label} 204",
+        "GET /v1/products/{ref} 200",
+        "GET /v1/jobs/{job_id} 404",
+    ]
+    assert "écrémé" not in caplog.text
+
+
+def test_journal_d_acces_route_inconnue_et_pages_fixes(env, caplog):
+    client = TestClient(server.SafeASGI(env.app))
+    with caplog.at_level(logging.INFO, logger="auchan_drive.access"):
+        client.get("/v1/jean.dupont@example.org", headers=AUTH)
+        client.get("/docs")
+        client.get("/openapi.json")
+    assert _lignes_d_acces(caplog) == ["GET <inconnue> 404", "GET /docs 200", "GET /openapi.json 200"]
 
 
 def test_erreur_avant_reponse_donne_un_500():

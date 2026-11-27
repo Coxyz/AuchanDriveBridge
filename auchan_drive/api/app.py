@@ -61,6 +61,9 @@ def create_app(
     (arrêtée à l'extinction). Une passerelle fournie (tests) n'est ni démarrée ni arrêtée ici.
 
     `clock` : horloge monotone du cache et de la limite de `/health?check=1` (injectée par les tests).
+
+    Toujours servir l'app via `server.SafeASGI` (fait par `auchan serve`) : sans elle, uvicorn
+    journaliserait la trace des erreurs 500 et le chemin brut des requêtes.
     """
 
     @asynccontextmanager

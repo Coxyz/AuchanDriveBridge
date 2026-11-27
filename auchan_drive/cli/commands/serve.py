@@ -1,7 +1,7 @@
 """`auchan serve` : lance l'API locale (FastAPI + uvicorn, un seul worker).
 
-Réglages lus dans l'environnement (`ApiSettings.from_env()`), puis l'option globale `--profile`, `--host`
-et `--port` l'emportent. Écoute locale uniquement, sauf `--allow-lan` explicite.
+Réglages lus dans l'environnement (`ApiSettings.from_env()`), puis `--host` et `--port` l'emportent.
+Profil : option globale `--profile` > `AUCHAN_API_PROFILE` > `default`. Écoute locale uniquement, sauf `--allow-lan` explicite.
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ def cmd_serve(profile: config.Profile, args) -> int:
     except ValueError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
-    settings = dataclasses.replace(settings, profile=profile.name, host=args.host, port=args.port)
+    # `args.profile` vaut None sans l'option : le profil lu par `from_env()` (AUCHAN_API_PROFILE ou default) reste.
+    settings = dataclasses.replace(settings, profile=args.profile or settings.profile, host=args.host, port=args.port)
 
     # Imports tardifs : FastAPI et uvicorn ne sont chargés que pour cette commande.
     import uvicorn
@@ -39,7 +40,11 @@ def cmd_serve(profile: config.Profile, args) -> int:
     from ...api.server import LOG_CONFIG, SafeASGI
 
     if args.host not in LOCAL_HOSTS:
-        print(f"⚠ API ouverte au réseau local (LAN) sur {args.host}:{args.port} (--allow-lan).", file=sys.stderr)
+        wildcard = " : 0.0.0.0 ou :: écoute sur toutes les interfaces" if args.host in ("0.0.0.0", "::") else ""
+        print(
+            f"⚠ API ouverte au réseau local (LAN) sur {args.host}:{args.port} (--allow-lan){wildcard}.",
+            file=sys.stderr,
+        )
     print(
         f"API AuchanDriveBridge : http://{args.host}:{args.port}/docs (profil {settings.profile}). Ctrl-C pour arrêter.",
         file=sys.stderr,
