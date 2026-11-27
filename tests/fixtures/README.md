@@ -28,7 +28,9 @@ a pas, et commander est interdit.
   vignette, un rayon chargé en différé via `.js-favoriteLazy`).
 - `favorites_fragment.html` : 3 vraies vignettes produit copiées de `search_lait.html`.
 
-À vérifier un jour contre le vrai HTML d'un compte qui a des favoris.
+À vérifier un jour contre le vrai HTML d'un compte qui a des favoris. L'état **vide** (compte sans
+commande), lui, a été relevé sur le compte `dev` le 27/11/2026 : il est reproduit en ligne dans
+`tests/unit/test_parsing.py` (`_PAGE_FAVORIS_VIDE`).
 
 `loyalty_infos_carte.html` et `loyalty_page_carte.html` sont aussi **synthétiques** : le compte jetable n'a
 pas de carte de fidélité. Ils reproduisent la structure lue par `parse_loyalty` (cagnotte, date, numéro de

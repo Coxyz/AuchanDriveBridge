@@ -16,8 +16,14 @@ def parse_favorites_page(html: str) -> list[tuple[FavoriteShelf, bool]]:
     """Rayons de « Mes produits préférés ». Renvoie (rayon, à_charger_par_fragment)."""
     soup = BeautifulSoup(html, "html.parser")
     containers = soup.select(".wishlist-list__container")
-    if not containers and len(html) > 50_000:
-        raise SchemaChanged("page des favoris : aucun rayon trouvé (le site a peut-être changé)")
+    if not containers:
+        # Compte sans favori (ils naissent des commandes passées) : `.wishlist__content` présent, avec
+        # son appel à l'action, sans aucune vignette produit. Relevé sur le compte `dev` le 27/11/2026.
+        content = soup.select_one(".wishlist__content")
+        if content is not None and not parse_search(str(content)):
+            return []
+        if len(html) > 50_000:
+            raise SchemaChanged("page des favoris : aucun rayon trouvé (le site a peut-être changé)")
     shelves = []
     for cont in containers:
         title = _text(cont.select_one(".wishlist-shelves__title"))

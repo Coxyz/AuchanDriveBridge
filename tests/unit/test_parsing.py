@@ -206,6 +206,27 @@ def test_parse_favorites_page_trop_grosse_sans_rayon():
     assert parse_favorites_page("<html></html>") == []
 
 
+# État vide relevé le 27/11/2026 sur le compte `dev` (aucune commande, donc aucun favori) : page complète
+# (~150 Ko) avec `.wishlist__content` et son appel à l'action, sans aucun `.wishlist-list__container`.
+_PAGE_FAVORIS_VIDE = (
+    "<html><head><!--" + "x" * 60_000 + "--></head><body><div class='wishlist'>"
+    "<nav class='wishlist__tabs'>Mes produits préférés Mes listes</nav>"
+    "<main class='wishlist__content'>L'option gain de temps ! Retrouvez ici tous les produits que vous"
+    " commandez régulièrement. <a href='/'>Commencer mes achats</a>{tuiles}</main></div></body></html>"
+)
+
+
+def test_parse_favorites_page_vide_compte_sans_commande():
+    assert parse_favorites_page(_PAGE_FAVORIS_VIDE.format(tuiles="")) == []
+
+
+def test_parse_favorites_page_tuiles_hors_rayon_signale_un_changement(load_fixture):
+    # Des vignettes produit sans conteneur de rayon : la structure a changé, pas « aucun favori ».
+    tuiles = load_fixture("search_lait.html")
+    with pytest.raises(SchemaChanged, match="aucun rayon"):
+        parse_favorites_page(_PAGE_FAVORIS_VIDE.format(tuiles=tuiles))
+
+
 def test_image_url():
     assert image_url("abc") == "https://cdn.auchan.fr/media/abc/B2CD/"
     assert image_url("abc", width=800) == (
