@@ -18,6 +18,7 @@ import os
 import random
 import re
 import sys
+import threading
 import time
 import urllib.parse
 from abc import ABC, abstractmethod
@@ -28,7 +29,7 @@ from typing import Any
 import httpx
 
 from .. import config
-from ..domain.errors import ApiError, DataDomeChallenge, NetworkError, NotAuthenticated, SchemaChanged
+from ..domain.errors import ApiError, DataDomeChallenge, Interrupted, NetworkError, NotAuthenticated, SchemaChanged
 
 log = logging.getLogger("auchan_drive.transport")
 
@@ -178,6 +179,15 @@ class Transport(ABC):
         self.verbose = verbose
         self.pacer = Pacer()
         self.request_count = 0
+        self._interrupted = threading.Event()
+
+    def interrupt(self) -> None:
+        """Arrêt du service : toute requête qui n'est pas encore partie lève `Interrupted`."""
+        self._interrupted.set()
+
+    def _check_interrupted(self, method: str, path: str) -> None:
+        if self._interrupted.is_set():
+            raise Interrupted(f"{method} {path} : arrêt du service, requête non envoyée")
 
     def request(
         self,
@@ -194,8 +204,10 @@ class Transport(ABC):
         """`crest="wishlist-renderer"` : fragment HTML du site (sinon il répond 404).
 
         L'attente du rythme et l'envoi se font sous le verrou du profil (`ProfileLock`) : un seul
-        envoi à la fois pour tous les processus du profil, au rythme commun.
+        envoi à la fois pour tous les processus du profil, au rythme commun. Après `interrupt()`,
+        rien ne part : `Interrupted` (vérifié avant et après l'attente du rythme).
         """
+        self._check_interrupted(method, path)
         if crest:
             headers = {"Accept": "application/crest", "X-Crest-Renderer": crest, "X-Requested-With": "XMLHttpRequest"}
         else:
@@ -222,6 +234,7 @@ class Transport(ABC):
 
         with ProfileLock(self.profile.lock_file) as lock:
             self.pacer.wait(lock.last_sent())
+            self._check_interrupted(method, path)
             started = time.monotonic()
             lock.mark_sent(started)
             try:

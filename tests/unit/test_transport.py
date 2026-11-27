@@ -17,7 +17,7 @@ import pytest
 from auchan_drive import config
 from auchan_drive.auchan import transport as transport_mod
 from auchan_drive.auchan.transport import HttpTransport, Pacer, Response
-from auchan_drive.domain.errors import AuchanError, NetworkError
+from auchan_drive.domain.errors import AuchanError, Interrupted, NetworkError
 
 
 def _cookie(name: str, value: str) -> dict:
@@ -279,3 +279,30 @@ def test_un_autre_processus_qui_tient_le_verrou_retient_l_envoi(tmp_path):
     finally:
         autre.kill()
         autre.wait()
+
+
+# --- arrêt du service : plus aucun envoi --------------------------------------------------------------
+
+
+def test_interrupt_empeche_tout_envoi(tmp_path):
+    t = HttpTransport(config.Profile("t", root=tmp_path))
+    envois = []
+    t._send = lambda *a, **k: envois.append(1) or _reponse_vide()
+    t.interrupt()
+    with pytest.raises(Interrupted) as exc:
+        t.request("GET", "/cart")
+    assert isinstance(exc.value, AuchanError)
+    assert envois == []
+    t.client.close()
+
+
+def test_interrupt_pendant_l_attente_du_rythme(tmp_path, monkeypatch):
+    """Arrêt demandé pendant l'attente du rythme : vérifié juste avant l'envoi."""
+    t = HttpTransport(config.Profile("t", root=tmp_path))
+    envois = []
+    t._send = lambda *a, **k: envois.append(1) or _reponse_vide()
+    monkeypatch.setattr(t.pacer, "wait", lambda *a, **k: t.interrupt())
+    with pytest.raises(Interrupted):
+        t.request("GET", "/cart")
+    assert envois == []
+    t.client.close()

@@ -29,6 +29,10 @@ class NetworkError(AuchanError):
     """Auchan injoignable (DNS, connexion, délai dépassé) : passager, à réessayer plus tard."""
 
 
+class Interrupted(AuchanError):
+    """Arrêt du service demandé : la requête n'est pas partie, la tâche sera rejouée au prochain démarrage."""
+
+
 class NeedsHuman(AuchanError):
     """Une action humaine est nécessaire (connexion, code e-mail, challenge)."""
 

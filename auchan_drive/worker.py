@@ -23,7 +23,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from .domain.errors import CART_ERROR_CODES, AuchanError, DataDomeChallenge, NetworkError, NotAuthenticated
+from .domain.errors import (
+    CART_ERROR_CODES,
+    AuchanError,
+    DataDomeChallenge,
+    Interrupted,
+    NetworkError,
+    NotAuthenticated,
+)
 from .domain.limits import check_line_quantity
 from .domain.models import Cart
 from .domain.sync import ItemStatus, PlannedItem, WantedItem
@@ -278,11 +285,33 @@ class AuchanGateway:
         self._thread.start()
 
     def stop(self, timeout: float | None = 10.0) -> None:
-        """Demande l'arrêt et attend la fin de la tâche en cours (au plus `timeout` secondes)."""
+        """Demande l'arrêt et attend la fin de la tâche en cours (au plus `timeout` secondes).
+
+        Le transport refuse aussitôt toute nouvelle requête (`Interrupted`) : la tâche en cours
+        repart en file sans consommer d'essai, et sera rejouée au prochain démarrage.
+        """
         self._stop.set()
         self._wake.set()
+        client = self._client
+        interrupt = getattr(client.transport, "interrupt", None) if client is not None else None
+        if interrupt is not None:
+            interrupt()
         if self._thread is not None:
             self._thread.join(timeout)
+
+    def shutdown(self, close: Callable[[], None], timeout: float | None = 10.0) -> None:
+        """`stop`, puis `close()` (fermeture de httpx et de SQLite) une fois le worker arrêté.
+
+        Si le thread tourne encore après `timeout`, `close()` attend sous le verrou de la passerelle
+        qu'il ait rendu la main : jamais un client fermé sous les pieds d'une tâche en cours.
+        """
+        self.stop(timeout)
+        if self._thread is not None and self._thread.is_alive():
+            log.warning("worker encore actif à l'arrêt : fermeture après la fin de sa tâche")
+            with self._lock:
+                close()
+        else:
+            close()
 
     # ---------- boucle du worker ----------
 
@@ -291,6 +320,8 @@ class AuchanGateway:
             self._wake.clear()  # avant de regarder la file : un submit qui suit nous réveillera
             try:
                 job = self.run_once()
+            except Interrupted:
+                job = None  # arrêt demandé pendant une vérification de session : la boucle s'arrête
             except Exception:
                 log.exception("worker : erreur hors tâche")
                 job = None
@@ -324,6 +355,8 @@ class AuchanGateway:
     def _check(self, client: AuchanClient) -> None:
         try:
             self._ensure(client)
+        except Interrupted:
+            raise
         except NotAuthenticated:
             self._waiting_human()
         except DataDomeChallenge as exc:
@@ -369,6 +402,11 @@ class AuchanGateway:
         try:
             self._ensure(client)  # avant chaque tâche
             status, result = self._execute(client, job)
+        except Interrupted:
+            # Arrêt du service avant un envoi : rejouée au prochain démarrage, sans consommer d'essai
+            # (une synchro rejouée ne double rien : quantités cibles).
+            self._jobs.set_status(job.id, JobStatus.QUEUED)
+            log.info("tâche %s : remise en file (arrêt du service)", job.id)
         except NotAuthenticated:
             # Rejouée telle quelle après reconnexion, sauf si la session est refusée à répétition
             # (403 durable, etc.) : sinon chaque `import-chrome` relancerait la même boucle.

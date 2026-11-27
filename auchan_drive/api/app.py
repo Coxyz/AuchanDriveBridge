@@ -78,8 +78,7 @@ def create_app(
         try:
             yield
         finally:
-            built.stop()
-            close()
+            built.shutdown(close)  # fermeture une fois le worker arrêté, jamais pendant une tâche
 
     app = FastAPI(
         title="AuchanDriveBridge",

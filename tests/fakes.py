@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -209,6 +210,7 @@ class FakeTransport:
 
     def __init__(self):
         self.changed = False
+        self.interrupted = threading.Event()
         self.reload_calls = 0
         self.reloads = 0
         self.saves = 0
@@ -223,6 +225,9 @@ class FakeTransport:
 
     def save(self) -> None:
         self.saves += 1
+
+    def interrupt(self) -> None:
+        self.interrupted.set()
 
 
 class FakeAuchanClient:

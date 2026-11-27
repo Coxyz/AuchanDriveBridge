@@ -8,7 +8,14 @@ import time
 
 import pytest
 
-from auchan_drive.domain.errors import ApiError, DataDomeChallenge, LimitExceeded, NetworkError, NotAuthenticated
+from auchan_drive.domain.errors import (
+    ApiError,
+    DataDomeChallenge,
+    Interrupted,
+    LimitExceeded,
+    NetworkError,
+    NotAuthenticated,
+)
 from auchan_drive.domain.models import FavoriteShelf
 from auchan_drive.domain.sync import Mapping
 from auchan_drive.storage.db import Database
@@ -625,3 +632,59 @@ def test_read_laisse_remonter_l_erreur_reseau(db):
     with pytest.raises(NetworkError):
         gw.read(coupe)
     assert gw.state is GatewayState.OK
+
+
+# --- arrêt du service --------------------------------------------------------------------------------
+
+
+def test_arret_en_pleine_synchro_laisse_la_tache_en_file(db):
+    """`shutdown` : le transport refuse tout nouvel envoi, la tâche repart en file sans consommer
+    d'essai, et la fermeture (httpx, SQLite) n'a lieu qu'une fois le thread terminé."""
+    entree = threading.Event()
+
+    class CartArrete(FakeCartApi):
+        def update(self, cart, items, seller_id):
+            entree.set()
+            # Ce que fait le vrai `Transport.request` quand l'arrêt est demandé avant l'envoi.
+            assert client.transport.interrupted.wait(5)
+            raise Interrupted("arrêt du service")
+
+    client = FakeAuchanClient(CartArrete())
+    gw, _ = gateway(db, client)
+    MappingRepo(db).put(mapping("lait", "p1"))
+    gw.start()
+    job = gw.submit("sync", {"items": [{"label": "lait", "quantity": None}]}, None)
+    assert entree.wait(5)
+    fermetures = []
+    gw.shutdown(lambda: fermetures.append(gw._thread.is_alive()), timeout=5)
+
+    assert fermetures == [False]  # fermé après la fin du thread
+    rendu = JobRepo(db).get(job.id)
+    assert rendu.status is JobStatus.QUEUED
+    assert rendu.attempts == 0 and rendu.error is None
+    assert client.cart.update_calls == []
+
+
+def test_arret_dont_le_join_expire_ferme_sous_le_verrou(db):
+    """Thread encore là après le délai : la fermeture attend que le worker rende le verrou."""
+    entree, relache = threading.Event(), threading.Event()
+    ordre: list[str] = []
+
+    class CartLent(FakeCartApi):
+        def update(self, cart, items, seller_id):
+            entree.set()
+            assert relache.wait(5)
+            ordre.append("écriture finie")
+            raise Interrupted("arrêt du service")
+
+    client = FakeAuchanClient(CartLent())
+    gw, _ = gateway(db, client)
+    MappingRepo(db).put(mapping("lait", "p1"))
+    gw.start()
+    gw.submit("sync", {"items": [{"label": "lait", "quantity": None}]}, None)
+    assert entree.wait(5)
+    arret = threading.Thread(target=gw.shutdown, args=(lambda: ordre.append("fermeture"),), kwargs={"timeout": 0.01})
+    arret.start()
+    relache.set()
+    arret.join(5)
+    assert ordre == ["écriture finie", "fermeture"]
