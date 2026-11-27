@@ -162,8 +162,41 @@ def test_unblock_leve_le_blocage_sans_toucher_a_auchan(tmp_path, mock_site, caps
 
 
 def test_unblock_sans_blocage(tmp_path, capsys):
+    from auchan_drive.storage.db import Database
+
+    Database(tmp_path / "x.db").close()
     assert main(["--profile", "x", "unblock"]) == 0
     assert len(capsys.readouterr().out.strip().splitlines()) == 1
+
+
+def test_unblock_sans_base_code_1_et_rien_cree(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("AUCHAN_API_PROFILE", raising=False)
+    assert main(["--profile", "x", "unblock"]) == 1
+    assert "aucune base pour le profil x" in capsys.readouterr().err
+    assert not (tmp_path / "x.db").exists()
+
+
+def test_unblock_suit_le_profil_de_serve(tmp_path, capsys, monkeypatch):
+    """Sans --profile : AUCHAN_API_PROFILE, comme `serve` (sinon default)."""
+    _bloque(tmp_path, "maison")
+    monkeypatch.setenv("AUCHAN_API_PROFILE", "maison")
+    assert main(["unblock"]) == 0
+    assert "débloqu" in capsys.readouterr().out
+    from auchan_drive.storage.state import read_blocked
+
+    assert read_blocked(tmp_path / "maison.db") is None
+    _bloque(tmp_path, "maison")
+    assert main(["--profile", "x", "unblock"]) == 1  # l'option l'emporte sur la variable
+    assert read_blocked(tmp_path / "maison.db") is not None
+
+
+def test_unblock_sans_option_ni_variable_profil_default(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("AUCHAN_API_PROFILE", raising=False)
+    _bloque(tmp_path, "default")
+    assert main(["unblock"]) == 0
+    from auchan_drive.storage.state import read_blocked
+
+    assert read_blocked(tmp_path / "default.db") is None
 
 
 def test_unblock_passe_les_taches_bloquees_en_echec(tmp_path, capsys):

@@ -5,6 +5,7 @@ Leurs handlers reçoivent `(profile, args)` (marqués `standalone=True`) et impo
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from ... import config
@@ -73,12 +74,21 @@ def cmd_routes(profile: config.Profile, args) -> int:
 
 
 def cmd_unblock(profile: config.Profile, args) -> int:
-    """Lève le blocage DataDome persistant de la passerelle. Ne touche qu'à la base : marche serveur arrêté."""
+    """Lève le blocage DataDome persistant de la passerelle. Ne touche qu'à la base : marche serveur arrêté.
+
+    Profil : même règle que `serve` (`--profile` > `AUCHAN_API_PROFILE` > `default`). Sans base, rien
+    n'est créé : code 1.
+    """
     from ...storage.db import Database
     from ...storage.jobs import JobRepo
-    from ...storage.state import StateRepo
-    from ...worker import BLOCKED_JOB_ERROR, BLOCKED_KEY
+    from ...storage.state import BLOCKED_KEY, StateRepo
+    from ...worker import BLOCKED_JOB_ERROR
 
+    # `args.profile` vaut None sans l'option (voir main.py) : on suit alors le profil de l'API.
+    profile = config.Profile(args.profile or config.api_profile_name(), root=profile.root)
+    if not profile.db_file.exists():
+        print(f"❌ aucune base pour le profil {profile.name} ({profile.db_file}) : rien à débloquer.", file=sys.stderr)
+        return 1
     db = Database(profile.db_file)
     try:
         states = StateRepo(db)

@@ -87,12 +87,19 @@ def test_serve_option_profil_l_emporte_sur_l_environnement(appels, monkeypatch):
     assert appels[0][0].app.state.settings.profile == "x"
 
 
-def test_autres_commandes_ignorent_auchan_api_profile(monkeypatch, tmp_path, capsys):
-    # `unblock` (sans réseau) agit sur le profil `default`, pas sur celui de la variable de l'API.
+def test_autres_commandes_ignorent_auchan_api_profile(monkeypatch, tmp_path, mock_site, load_fixture):
+    # Seuls `serve` et `unblock` suivent la variable de l'API : `search` reste sur `default`, même
+    # quand le profil de la variable est bloqué (sinon il refuserait de partir, code 3).
+    from auchan_drive.storage.db import Database
+    from auchan_drive.storage.state import StateRepo
+
+    db = Database(tmp_path / "dev.db")
+    StateRepo(db).set("blocked", '{"since": "2026-11-26T10:00:00+00:00", "reason": "datadome_http_403"}')
+    db.close()
     monkeypatch.setenv("AUCHAN_API_PROFILE", "dev")
-    assert main(["unblock"]) == 0
-    assert (tmp_path / "default.db").exists()
-    assert not (tmp_path / "dev.db").exists()
+    mock_site.get("/recherche").respond(200, text=load_fixture("search_redirect.html"))
+    assert main(["search", "lait", "--limit", "1"]) == 0
+    assert not (tmp_path / "default.db").exists()
 
 
 def test_serve_allow_lan_explique_toutes_les_interfaces(appels, capsys):

@@ -68,6 +68,15 @@ class Profile:
 MIN_TOKEN_LENGTH = 32
 
 
+def api_profile_name(environ: Mapping[str, str] | None = None) -> str:
+    """Profil de l'API : `AUCHAN_API_PROFILE`, sinon `default`.
+
+    Règle commune à `serve` et `unblock` : l'option `--profile` l'emporte, puis cette valeur.
+    """
+    env = os.environ if environ is None else environ
+    return env.get("AUCHAN_API_PROFILE", "").strip() or "default"
+
+
 @dataclass(frozen=True)
 class ApiSettings:
     """Réglages du serveur d'API (`auchan serve`).
@@ -108,7 +117,7 @@ class ApiSettings:
             raise ValueError(f"AUCHAN_MAX_CART_CENTS doit être un entier (centimes) : {raw_max!r}") from None
         return cls(
             tokens=tokens,
-            profile=env.get("AUCHAN_API_PROFILE", "").strip() or "default",
+            profile=api_profile_name(env),
             max_cart_cents=max_cart_cents,
         )
 
