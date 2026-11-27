@@ -11,6 +11,7 @@ BrowserTransport, à sa création : ce module s'importe sans l'extra `desktop`.
 
 from __future__ import annotations
 
+import fcntl  # POSIX : macOS et Linux (Raspberry Pi)
 import json
 import logging
 import os
@@ -52,12 +53,66 @@ class Pacer:
         self.max_delay = max_delay
         self._last = 0.0
 
-    def wait(self) -> None:
+    def wait(self, last: float | None = None) -> None:
+        """Attend le délai tiré depuis la dernière requête : la nôtre, ou `last` (heure lue dans le
+        verrou du profil, celle d'un autre processus comprise).
+
+        L'attente ne dépasse jamais le délai tiré : une heure notée avant un redémarrage de la
+        machine (horloge monotone remise à zéro) ne bloque pas.
+        """
         delay = random.uniform(self.min_delay, self.max_delay)
-        remaining = self._last + delay - time.monotonic()
+        since = self._last if last is None else max(self._last, last)
+        remaining = min(since + delay - time.monotonic(), delay)
         if remaining > 0:
             time.sleep(remaining)
         self._last = time.monotonic()
+
+
+class ProfileLock:
+    """Verrou inter-processus d'un profil : `fcntl.flock` sur `<profil>.lock` (0600).
+
+    Tous les processus du même profil (serveur, commandes de la CLI) le prennent autour de l'attente
+    du rythme ET de l'envoi : jamais deux requêtes en même temps vers Auchan, et un rythme commun.
+    Le fichier garde l'heure du dernier envoi (`time.monotonic`, horloge du système, la même pour
+    tous les processus). Un descripteur par prise : `flock` est lié au descripteur ouvert, donc deux
+    threads du même processus s'excluent aussi. Fermer le descripteur rend le verrou (même si le
+    processus meurt).
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self._fd: int | None = None
+
+    def __enter__(self) -> ProfileLock:
+        config.ensure_private_dir(self.path.parent)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except BaseException:
+            os.close(fd)
+            raise
+        self._fd = fd
+        return self
+
+    def __exit__(self, *exc) -> None:
+        fd, self._fd = self._fd, None
+        if fd is not None:
+            os.close(fd)
+
+    def last_sent(self) -> float | None:
+        """Heure du dernier envoi notée par un processus du profil, ou None (fichier neuf ou illisible)."""
+        assert self._fd is not None, "verrou non pris"
+        raw = os.pread(self._fd, 64, 0)
+        try:
+            return float(raw.decode("ascii").strip())
+        except (UnicodeDecodeError, ValueError):
+            return None
+
+    def mark_sent(self, moment: float) -> None:
+        assert self._fd is not None, "verrou non pris"
+        os.ftruncate(self._fd, 0)
+        os.pwrite(self._fd, f"{moment:.6f}".encode("ascii"), 0)
 
 
 _CAPTCHA_URL_RE = re.compile(r"https://[a-z.-]*captcha-delivery\.com[^\"'\s<]*")
@@ -136,8 +191,11 @@ class Transport(ABC):
         follow_redirects: bool = False,
         crest: str | None = None,
     ) -> Response:
-        """`crest="wishlist-renderer"` : fragment HTML du site (sinon il répond 404)."""
-        self.pacer.wait()
+        """`crest="wishlist-renderer"` : fragment HTML du site (sinon il répond 404).
+
+        L'attente du rythme et l'envoi se font sous le verrou du profil (`ProfileLock`) : un seul
+        envoi à la fois pour tous les processus du profil, au rythme commun.
+        """
         if crest:
             headers = {"Accept": "application/crest", "X-Crest-Renderer": crest, "X-Requested-With": "XMLHttpRequest"}
         else:
@@ -162,12 +220,15 @@ class Transport(ABC):
             clean = {k: v for k, v in params.items() if v is not None}
             url = str(httpx.URL(url, params=clean))
 
-        started = time.monotonic()
-        try:
-            resp = self._send(method, url, headers, body, follow_redirects)
-        except httpx.TransportError as exc:
-            # DNS, connexion, délai dépassé… : passager, distinct d'une réponse d'Auchan.
-            raise NetworkError(f"{method} {path} : réseau indisponible ({type(exc).__name__})") from exc
+        with ProfileLock(self.profile.lock_file) as lock:
+            self.pacer.wait(lock.last_sent())
+            started = time.monotonic()
+            lock.mark_sent(started)
+            try:
+                resp = self._send(method, url, headers, body, follow_redirects)
+            except httpx.TransportError as exc:
+                # DNS, connexion, délai dépassé… : passager, distinct d'une réponse d'Auchan.
+                raise NetworkError(f"{method} {path} : réseau indisponible ({type(exc).__name__})") from exc
         resp.elapsed = time.monotonic() - started
         self.request_count += 1
         if self.verbose:

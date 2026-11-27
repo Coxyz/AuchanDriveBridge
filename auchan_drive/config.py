@@ -56,6 +56,11 @@ class Profile:
         return self._dir / f"{self.name}.db"
 
     @property
+    def lock_file(self) -> Path:
+        """Verrou des requêtes vers Auchan, commun à tous les processus du profil (serveur, CLI)."""
+        return self._dir / f"{self.name}.lock"
+
+    @property
     def chrome_dir(self) -> Path:
         return self._dir / f"{self.name}.chrome-profile"
 

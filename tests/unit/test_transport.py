@@ -6,12 +6,17 @@ import json
 import logging
 import os
 import stat
+import subprocess
+import sys
+import threading
+import time
 
 import httpx
 import pytest
 
 from auchan_drive import config
-from auchan_drive.auchan.transport import HttpTransport
+from auchan_drive.auchan import transport as transport_mod
+from auchan_drive.auchan.transport import HttpTransport, Pacer, Response
 from auchan_drive.domain.errors import AuchanError, NetworkError
 
 
@@ -135,3 +140,142 @@ def test_erreur_reseau_devient_network_error(tmp_path, mock_site):
     assert isinstance(exc.value, AuchanError)
     assert isinstance(exc.value.__cause__, httpx.TransportError)
     t.client.close()
+
+
+# --- verrou du profil, commun à tous les processus (serveur, CLI) ------------------------------------
+
+
+def _reponse_vide(*args, **kwargs) -> Response:
+    return Response(200, {}, "{}", config.BASE_URL + "/cart")
+
+
+def test_fichier_de_verrou_cree_en_0600(tmp_path):
+    profile = config.Profile("t", root=tmp_path)
+    assert profile.lock_file == tmp_path / "t.lock"
+    t = HttpTransport(profile)
+    assert not profile.lock_file.exists()  # rien tant qu'aucune requête n'est partie
+    t._send = _reponse_vide
+    t.request("GET", "/cart")
+    assert stat.S_IMODE(os.stat(profile.lock_file).st_mode) == 0o600
+    t.client.close()
+
+
+@pytest.mark.rythme_reel
+def test_deux_transports_du_meme_profil_ne_se_chevauchent_jamais(tmp_path):
+    """Deux transports (comme le serveur et la CLI) : un envoi à la fois, et l'écart minimal respecté."""
+    profile = config.Profile("t", root=tmp_path)
+    garde = threading.Lock()
+    envois: list[tuple[float, float]] = []
+    en_cours, maxi = [0], [0]
+
+    def envoi_lent(*args, **kwargs) -> Response:
+        debut = time.monotonic()
+        with garde:
+            en_cours[0] += 1
+            maxi[0] = max(maxi[0], en_cours[0])
+        time.sleep(0.01)  # durée de l'envoi simulé, pas une synchronisation
+        with garde:
+            en_cours[0] -= 1
+            envois.append((debut, time.monotonic()))
+        return _reponse_vide()
+
+    transports = []
+    for _ in range(2):
+        t = HttpTransport(profile)
+        t.pacer = Pacer(0.05, 0.06)
+        t._send = envoi_lent
+        transports.append(t)
+
+    def boucle(t):
+        for _ in range(4):
+            t.request("GET", "/cart")
+
+    threads = [threading.Thread(target=boucle, args=(t,)) for t in transports]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(10)
+    assert maxi[0] == 1
+    debuts = sorted(d for d, _ in envois)
+    assert len(debuts) == 8
+    assert all(b - a >= 0.05 for a, b in zip(debuts, debuts[1:], strict=False)), debuts
+    for t in transports:
+        t.client.close()
+
+
+@pytest.mark.rythme_reel
+def test_le_rythme_est_commun_aux_transports_du_profil(tmp_path, monkeypatch):
+    """Un nouveau transport (nouveau processus de la CLI) attend après l'envoi d'un autre."""
+    horloge = {"t": 5000.0}
+    sommeils: list[float] = []
+
+    def dort(duree):
+        sommeils.append(duree)
+        horloge["t"] += duree
+
+    monkeypatch.setattr(transport_mod.time, "monotonic", lambda: horloge["t"])
+    monkeypatch.setattr(transport_mod.time, "sleep", dort)
+    profile = config.Profile("t", root=tmp_path)
+    serveur, cli = HttpTransport(profile), HttpTransport(profile)
+    serveur._send = cli._send = _reponse_vide
+    serveur.request("GET", "/cart")
+    assert sommeils == []
+    cli.request("GET", "/cart")  # sa propre mémoire est vide : seul le fichier dit d'attendre
+    assert len(sommeils) == 1 and 0.8 <= sommeils[0] <= 1.5
+    serveur.client.close()
+    cli.client.close()
+
+
+@pytest.mark.rythme_reel
+def test_heure_d_un_ancien_demarrage_ne_bloque_pas(tmp_path, monkeypatch):
+    """Horloge remise à zéro (redémarrage de la machine) : l'attente ne dépasse jamais le délai tiré."""
+    sommeils: list[float] = []
+    monkeypatch.setattr(transport_mod.time, "monotonic", lambda: 10.0)
+    monkeypatch.setattr(transport_mod.time, "sleep", sommeils.append)
+    profile = config.Profile("t", root=tmp_path)
+    config.write_private(profile.lock_file, "999999.0")
+    t = HttpTransport(profile)
+    t._send = _reponse_vide
+    t.request("GET", "/cart")
+    assert len(sommeils) == 1 and sommeils[0] <= 1.5
+    t.client.close()
+
+
+_TIENT_LE_VERROU = """
+import fcntl, os, sys
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("pris", flush=True)
+sys.stdin.read()  # rendu quand le test ferme l'entrée standard
+"""
+
+
+def test_un_autre_processus_qui_tient_le_verrou_retient_l_envoi(tmp_path):
+    profile = config.Profile("t", root=tmp_path)
+    config.ensure_private_dir(tmp_path)
+    autre = subprocess.Popen(
+        [sys.executable, "-c", _TIENT_LE_VERROU, str(profile.lock_file)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert autre.stdout.readline().strip() == "pris"
+        t = HttpTransport(profile)
+        envoye = threading.Event()
+
+        def envoi(*args, **kwargs):
+            envoye.set()
+            return _reponse_vide()
+
+        t._send = envoi
+        th = threading.Thread(target=t.request, args=("GET", "/cart"))
+        th.start()
+        assert not envoye.wait(0.3)  # l'autre processus tient le verrou : rien ne part
+        autre.stdin.close()
+        assert envoye.wait(5)
+        th.join(5)
+        t.client.close()
+    finally:
+        autre.kill()
+        autre.wait()
