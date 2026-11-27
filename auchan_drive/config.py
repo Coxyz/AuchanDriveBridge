@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .domain.limits import DEFAULT_MAX_CART_CENTS
+
 BASE_URL = "https://www.auchan.fr"
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -66,6 +68,7 @@ class Profile:
 
 
 MIN_TOKEN_LENGTH = 32
+DEFAULT_API_PORT = 8765
 
 
 def api_profile_name(environ: Mapping[str, str] | None = None) -> str:
@@ -85,16 +88,17 @@ class ApiSettings:
     - `AUCHAN_API_TOKENS` (obligatoire) : jetons Bearer acceptés, séparés par des virgules, chacun
       d'au moins 32 caractères (un par client : Home Assistant, script…) ;
     - `AUCHAN_API_PROFILE` : profil Auchan utilisé (défaut `default`) ;
-    - `AUCHAN_MAX_CART_CENTS` : montant maximal du panier, en centimes (défaut 30000, soit 300 €).
+    - `AUCHAN_MAX_CART_CENTS` : montant maximal du panier, en centimes (défaut
+      `domain.limits.DEFAULT_MAX_CART_CENTS`, soit 300 €).
 
     Toute valeur invalide lève `ValueError` : le serveur refuse de démarrer.
     """
 
     tokens: tuple[str, ...] = field(repr=False)  # jamais dans les journaux
     host: str = "127.0.0.1"
-    port: int = 8765
+    port: int = DEFAULT_API_PORT
     profile: str = "default"
-    max_cart_cents: int = 30000
+    max_cart_cents: int = DEFAULT_MAX_CART_CENTS
 
     def __post_init__(self):
         if not self.tokens:
@@ -110,7 +114,7 @@ class ApiSettings:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> ApiSettings:
         env = os.environ if environ is None else environ
         tokens = tuple(t.strip() for t in env.get("AUCHAN_API_TOKENS", "").split(",") if t.strip())
-        raw_max = env.get("AUCHAN_MAX_CART_CENTS", "30000").strip()
+        raw_max = env.get("AUCHAN_MAX_CART_CENTS", str(DEFAULT_MAX_CART_CENTS)).strip()
         try:
             max_cart_cents = int(raw_max)
         except ValueError:

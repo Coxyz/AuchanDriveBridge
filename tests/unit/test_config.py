@@ -51,3 +51,16 @@ def test_write_private_temporaire_unique_et_nettoye_si_erreur(tmp_path, monkeypa
         config.write_private(cible, "nouveau")
     assert cible.read_text(encoding="utf-8") == "ancien"
     assert [p.name for p in tmp_path.iterdir()] == ["f.json"]
+
+
+def test_une_seule_source_pour_le_plafond_et_le_port():
+    from auchan_drive.cli.main import build_parser
+    from auchan_drive.domain.limits import DEFAULT_MAX_CART_CENTS
+
+    jeton = "j" * 32
+    assert DEFAULT_MAX_CART_CENTS == 30000
+    assert config.ApiSettings(tokens=(jeton,)).max_cart_cents == DEFAULT_MAX_CART_CENTS
+    assert config.ApiSettings.from_env({"AUCHAN_API_TOKENS": jeton}).max_cart_cents == DEFAULT_MAX_CART_CENTS
+    assert config.DEFAULT_API_PORT == 8765
+    assert config.ApiSettings(tokens=(jeton,)).port == config.DEFAULT_API_PORT
+    assert build_parser().parse_args(["serve"]).port == config.DEFAULT_API_PORT

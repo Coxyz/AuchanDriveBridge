@@ -63,6 +63,8 @@ def cmd_serve(profile: config.Profile, args) -> int:
 def add_serve(sub) -> None:
     p = sub.add_parser("serve", help="lance l'API locale (jeton dans AUCHAN_API_TOKENS)")
     p.add_argument("--host", default="127.0.0.1", help="adresse d'écoute (défaut : 127.0.0.1)")
-    p.add_argument("--port", type=int, default=8765, help="port d'écoute (défaut : 8765)")
+    p.add_argument(
+        "--port", type=int, default=config.DEFAULT_API_PORT, help=f"port d'écoute (défaut : {config.DEFAULT_API_PORT})"
+    )
     p.add_argument("--allow-lan", action="store_true", help="autorise une adresse autre que locale")
     p.set_defaults(handler=cmd_serve, standalone=True)
