@@ -99,15 +99,16 @@ Codes de sortie : `0` ok, `1` erreur, `2` action humaine nécessaire (connexion)
 Une API HTTP (FastAPI) au-dessus de la même logique que la CLI, pour Home Assistant ou un script.
 
 ```bash
-export AUCHAN_API_TOKENS="$(python -c 'import secrets;print(secrets.token_urlsafe(32))')"
-uv run auchan --profile default serve          # http://127.0.0.1:8765, doc interactive sur /docs
+T=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')   # un jeton, gardé dans ce shell
+export AUCHAN_API_TOKENS=$T
+uv run auchan --profile dev serve              # http://127.0.0.1:8765, doc interactive sur /docs
 uv run auchan serve --port 9000                # autre port
-uv run auchan serve --host 0.0.0.0 --allow-lan # réseau local : refusé sans --allow-lan
+uv run auchan serve --host 0.0.0.0 --allow-lan # toutes les interfaces : refusé sans --allow-lan
 ```
 
 - **Écoute locale uniquement** (`127.0.0.1`, `localhost` ou `::1`) ; toute autre adresse exige
   `--allow-lan`. Un seul processus, un seul worker : jamais deux requêtes vers Auchan en même temps.
-- Le profil est celui de l'option globale `--profile` ; à défaut, `AUCHAN_API_PROFILE`.
+- Profil : l'option globale `--profile`, sinon `AUCHAN_API_PROFILE`, sinon `default`.
 - Lancé à la main dans un Terminal (Ctrl-C pour arrêter). Les tâches et les correspondances sont
   gardées dans `state/<profil>.db` (SQLite, `0600`).
 
@@ -119,40 +120,68 @@ uv run auchan serve --host 0.0.0.0 --allow-lan # réseau local : refusé sans --
 | `AUCHAN_MIN_DELAY` / `AUCHAN_MAX_DELAY` | Délai aléatoire entre deux requêtes vers Auchan, en secondes | `0.8` / `1.5` |
 | `AUCHAN_STATE_DIR` | Dossier des cookies et de la base | `state/` |
 
-**Journaux.** Une ligne par requête : méthode, chemin, statut (`GET /v1/cart 200`). Jamais la chaîne
+**Journaux.** Une ligne par requête : méthode, gabarit de route, statut (`PUT /v1/mappings/{label} 200`,
+`<inconnue>` pour une route qui n'existe pas). Jamais le chemin brut (libellés, références), la chaîne
 de requête (termes de recherche), l'adresse du client, le jeton ni le contenu d'une réponse. Une
-erreur interne n'écrit que le type de l'exception et le chemin, sans trace.
+erreur interne n'écrit que le type de l'exception et le gabarit de route, sans trace.
 
 ### Routes
 
 Toutes sous `/v1` ; toutes exigent `Authorization: Bearer <jeton>` sauf `GET /v1/health`.
 Montants en centimes. Les lectures passent par un cache mémoire et portent `stale` et `cached_at`.
 
+Exemple complet, à coller tel quel dans un shell (`curl` et `python3` requis). **Il modifie le
+panier** : essaie-le sur le profil `dev`, panier vide. À la fin, il retire les produits qu'il a
+touchés (quantité 0, même s'ils étaient déjà au panier) et la correspondance `lait`.
+
 ```bash
-B=http://127.0.0.1:8765/v1; H="Authorization: Bearer $AUCHAN_API_TOKEN"
+T=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
+B=http://127.0.0.1:8765/v1; H="Authorization: Bearer $T"
+AUCHAN_API_TOKENS=$T uv run auchan --profile dev serve &      # serveur en tâche de fond
+until curl -s -o /dev/null $B/health; do sleep 1; done
+json() { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)"; }
+wait_job() {  # interroge la tâche jusqu'à un état terminal, puis l'affiche
+  while :; do R=$(curl -s -H "$H" "$B/jobs/$1"); S=$(echo "$R" | json 'd["status"]')
+    case $S in queued|running) sleep 1 ;; *) echo "$R"; return ;; esac; done; }
 
-curl -s $B/health                                  # {"state":"ok","last_success":"…"} — aucun appel à Auchan
-curl -s "$B/health?check=1"                        # vérifie la session chez Auchan (au plus 1 fois par minute)
-curl -s -H "$H" "$B/products/search?q=lait"        # recherche (cache 10 min)
-curl -s -H "$H" $B/products/C1178046               # fiche produit (cache 1 h)
-curl -s -H "$H" $B/cart                            # panier (cache 1 min, vidé après chaque écriture)
-curl -s -H "$H" $B/favorites                       # produits préférés (cache 1 h)
-curl -s -H "$H" $B/loyalty                         # fidélité (cache 1 h)
-curl -s -H "$H" $B/slots/next                      # prochain créneau, lecture seule (cache 15 min)
+curl -s $B/health; echo                            # {"state":"ok",…} : public, aucun appel à Auchan
+curl -s "$B/health?check=1"; echo                  # vérifie la session chez Auchan (au plus 1 fois par minute)
+curl -s -o /dev/null -w '%{http_code}\n' $B/cart   # 401 : jeton exigé
+curl -s -H "$H" "$B/products/search?q=lait" > /tmp/recherche.json            # recherche (cache 10 min)
+PID=$(json 'd["products"][0]["product_id"]' < /tmp/recherche.json)
+OID=$(json 'd["products"][0]["offer_id"]' < /tmp/recherche.json)
+REF=$(json 'd["products"][0]["reference"]' < /tmp/recherche.json)
+curl -s -H "$H" $B/products/$REF | json 'd["name"], d["price_cents"]'       # fiche produit (cache 1 h)
+curl -s -H "$H" $B/cart; echo                      # panier (cache 1 min, vidé après chaque écriture)
+curl -s -H "$H" $B/favorites; echo                 # produits préférés (cache 1 h)
+curl -s -H "$H" $B/loyalty; echo                   # fidélité (cache 1 h)
+curl -s -H "$H" $B/slots/next; echo                # prochain créneau, lecture seule (cache 15 min)
 
-# Écritures : 202 + tâche à suivre (en-tête Location: /v1/jobs/<id>)
-curl -s -X PUT -H "$H" -H 'Content-Type: application/json' -H 'Idempotency-Key: ha-001' \
-  -d '{"offer_id":"<offerId>","quantity":2}' $B/cart/items/<productId>   # quantité cible, 0 = retirer
-curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
-  -d '{"items":[{"label":"lait","quantity":2},{"label":"pâtes"}]}' $B/cart/sync
-curl -s -H "$H" $B/jobs/<job_id>                   # queued → running → done | needs_choice | …
+# Écriture : 202 + tâche à suivre (en-tête Location: /v1/jobs/<id>) ; quantité cible, 0 = retirer
+JOB=$(curl -s -X PUT -H "$H" -H 'Content-Type: application/json' -H "Idempotency-Key: essai-$RANDOM" \
+  -d "{\"offer_id\":\"$OID\",\"quantity\":1}" $B/cart/items/$PID | json 'd["job_id"]')
+wait_job $JOB                                      # … "status":"done" …
 
-# Correspondances libellé → produit (base locale, aucun appel à Auchan)
-curl -s -H "$H" $B/mappings
-curl -s -X PUT -H "$H" -H 'Content-Type: application/json' \
-  -d '{"product_ref":"C1178046","product_id":"<productId>","offer_id":"<offerId>","name":"Lait demi-écrémé UHT","unit_price_cents":759,"source":"search","default_qty":1}' \
-  $B/mappings/lait
-curl -s -X DELETE -H "$H" $B/mappings/lait          # 204, puis 404 si elle n'existe plus
+# Synchro d'une liste : libellé inconnu → needs_choice + candidats
+JOB=$(curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+  -d '{"items":[{"label":"lait"}]}' $B/cart/sync | json 'd["job_id"]')
+wait_job $JOB > /tmp/synchro.json; json 'd["status"]' < /tmp/synchro.json   # needs_choice
+# Choix : un candidat recopié tel quel, plus default_qty (base locale, aucun appel à Auchan)
+json 'json.dumps(dict(d["result"]["items"][0]["candidates"][0], default_qty=1))' < /tmp/synchro.json \
+  | curl -s -X PUT -H "$H" -H 'Content-Type: application/json' -d @- $B/mappings/lait; echo
+curl -s -H "$H" $B/mappings; echo
+JOB=$(curl -s -X POST -H "$H" -H 'Content-Type: application/json' \
+  -d '{"items":[{"label":"Lait"}]}' $B/cart/sync | json 'd["job_id"]')
+wait_job $JOB                                      # updated, ou unchanged si ce lait est celui déjà ajouté
+
+# Remise en état (seulement les deux produits touchés ici), puis arrêt du serveur
+for P in "$PID,$OID" $(json '(lambda c: c["product_id"]+","+c["offer_id"])(d["result"]["items"][0]["candidates"][0])' < /tmp/synchro.json); do
+  JOB=$(curl -s -X PUT -H "$H" -H 'Content-Type: application/json' \
+    -d "{\"offer_id\":\"${P#*,}\",\"quantity\":0}" $B/cart/items/${P%,*} | json 'd["job_id"]')
+  wait_job $JOB > /dev/null
+done
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE -H "$H" $B/mappings/lait   # 204, puis 404 si rejoué
+kill %1
 ```
 
 **Synchroniser une liste** (`POST /cart/sync`) : chaque libellé est normalisé (minuscules, sans
@@ -190,7 +219,7 @@ terminées gardées 7 jours.
 | 401 | `unauthorized` | jeton absent ou faux |
 | 404 | `not_found` | route, tâche, correspondance ou produit inconnu |
 | 409 | `idempotency_conflict` | `Idempotency-Key` déjà utilisée avec un autre corps |
-| 422 | `invalid` / `limit_exceeded` | entrée invalide ; plafond dépassé (12 par ligne sans `force`, 99 au plus) |
+| 422 | `invalid` / `limit_exceeded` | `invalid` : entrée invalide ; `limit_exceeded` : plus de 12 par ligne sans `force`, ou plus de 99 même avec `force` |
 | 502 | `upstream` | Auchan a répondu une erreur ou une page inattendue |
 | 503 | `waiting_human` / `blocked` / `network` | session expirée, blocage DataDome, Auchan injoignable ; avec `Retry-After`. Les lectures servent alors le cache s'il existe (`stale: true`) |
 | 500 | `internal` | erreur interne (journalisée sans trace) |

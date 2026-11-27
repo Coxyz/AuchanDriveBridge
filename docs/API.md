@@ -389,9 +389,10 @@ aucune API produit JSON côté www.
   virgule ; chacun est `TYPE--{sellerId}__{CANAUX triés, séparés par __}`, ou `TYPE` seul s'il n'a
   pas de vendeur. Ex. : `GROCERY--{id}__PICK_UP,ONLINE,STORE--{id}__PICK_UP__SELF`.
 - Compte sans favori (aucune commande passée, cas du compte `dev`, relevé le 27/11/2026) : la page
-  fait toujours ~150 Ko, avec `.wishlist__content` (« L'option gain de temps ! … Commencer mes
-  achats ») et **aucun** `.wishlist-list__container`. `parse_favorites_page` y lit une liste vide ;
-  des vignettes produit hors rayon restent traitées comme un changement du site.
+  fait toujours ~150 Ko, avec `.wishlist__content` (« L'option gain de temps ! … Ils s'ajoutent
+  automatiquement au fur et à mesure de vos commandes. Commencer mes achats ») et **aucun**
+  `.wishlist-list__container`. `parse_favorites_page` n'y lit une liste vide que sur ce marqueur
+  positif, sans `.js-favoriteLazy` ni vignette produit ; tout autre cas sans rayon → `SchemaChanged`.
 
 ### Fidélité (Waaoh!)
 
@@ -425,6 +426,8 @@ seulement).
 - Une seule requête à la fois vers Auchan : lectures et tâches passent par la même passerelle
   (`worker.py`) et le même verrou.
 - Montants en centimes. Corps reçus stricts : un champ inconnu → `422`.
+- Journal d'accès : méthode, **gabarit** de route (`/v1/mappings/{label}`, `<inconnue>` hors route),
+  statut ; jamais le chemin brut, la chaîne de requête ni l'adresse du client.
 
 ### Routes
 
@@ -437,7 +440,7 @@ seulement).
 | `GET /v1/favorites` | – | 200 `{shelves[]}` | favoris + fragments, cache 1 h |
 | `GET /v1/loyalty` | – | 200 cagnotte, bons, défis ; n° de carte masqué seulement | 2 pages, cache 1 h |
 | `GET /v1/slots/next` | – | 200 `{slot: {text, starts_at} \| null}` | `/fragment/slot`, cache 15 min ; **lecture seule** |
-| `PUT /v1/cart/items/{productId}` | `{offer_id, quantity, force?}` ; `quantity` = cible, 0 = retirer ; > 12 exige `force`, > 99 refusé | **202** `{job_id, status}` + `Location` ; 422 si plafond | par la tâche : panier relu puis `/cart/update` |
+| `PUT /v1/cart/items/{productId}` | `{offer_id, quantity, force?}` ; `quantity` = cible, 0 = retirer ; > 12 exige `force`, > 99 refusé même avec `force` (422 `limit_exceeded`) | **202** `{job_id, status}` + `Location` ; 422 si plafond | par la tâche : panier relu puis `/cart/update` |
 | `POST /v1/cart/sync` | `{items: [{label, quantity?}]}` (1 à 100 articles, libellé ≤ 80 caractères) | **202** `{job_id, status}` + `Location` | par la tâche : panier lu une fois, candidats, un `/cart/update` groupé |
 | `GET /v1/jobs/{id}` | – | 200 `{id, kind, status, result, error, created_at, updated_at, attempts}` ; 404 | aucun (SQLite) |
 | `GET /v1/mappings` | – | 200 liste `{key, product_ref, product_id, offer_id, name, default_qty, unit_price_cents, stale}` | aucun |
@@ -470,12 +473,12 @@ une trace.
 | 405 | `method_not_allowed` | méthode non prévue |
 | 409 | `idempotency_conflict` | `Idempotency-Key` réutilisée avec un autre corps |
 | 422 | `invalid` | entrée invalide (emplacement et message seulement, jamais la valeur reçue) |
-| 422 | `limit_exceeded` | plafond de quantité par ligne |
+| 422 | `limit_exceeded` | plafond de quantité par ligne : > 12 sans `force`, > 99 même avec `force` |
 | 502 | `upstream` | erreur HTTP d'Auchan, page inattendue (`SchemaChanged`) |
 | 503 | `waiting_human` | session expirée (`Retry-After: 300`) |
 | 503 | `blocked` | blocage DataDome persistant (`Retry-After: 3600`) ; levé par `auchan unblock` puis redémarrage |
 | 503 | `network` | Auchan injoignable (`Retry-After: 30`) |
-| 500 | `internal` | erreur interne ; journal : type d'exception et chemin, sans trace |
+| 500 | `internal` | erreur interne ; journal : type d'exception et gabarit de route, sans trace |
 
 En `503`, les lectures servent le cache s'il existe, avec `stale: true`.
 

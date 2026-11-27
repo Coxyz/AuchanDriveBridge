@@ -109,8 +109,9 @@ uv run pytest -q && uv run ruff check .
 ```
 
 `serve` : réglages de `ApiSettings.from_env()` (`AUCHAN_API_TOKENS`, `AUCHAN_API_PROFILE`,
-`AUCHAN_MAX_CART_CENTS`), `--profile` l'emporte ; refus de toute adresse non locale sans `--allow-lan` ;
-un seul worker ; journal d'accès maison (méthode, chemin, statut, sans chaîne de requête) et aucune
+`AUCHAN_MAX_CART_CENTS`) ; profil : `--profile` > `AUCHAN_API_PROFILE` > `default` (les autres commandes
+ignorent la variable) ; refus de toute adresse non locale sans `--allow-lan` ;
+un seul worker ; journal d'accès maison (méthode, gabarit de route, statut ; ni chemin brut ni chaîne de requête) et aucune
 trace d'exception dans les journaux (`api/server.py`). Essai réel : lancer le serveur en tâche de fond,
 jeton dans une variable du seul processus, jamais dans un fichier versionné ; l'arrêter à la fin.
 
