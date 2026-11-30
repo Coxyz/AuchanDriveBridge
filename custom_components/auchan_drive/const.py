@@ -24,3 +24,13 @@ KEEPALIVE_INTERVAL: Final = timedelta(minutes=30)
 # Entretien de session : renouveler le jeton s'il expire avant le prochain entretien possible (au pire un intervalle
 # d'entretien plus un intervalle de panier). Le jeton durant ~35 min, chaque entretien le renouvelle.
 KEEPALIVE_MIN_REMAINING: Final = KEEPALIVE_INTERVAL + CART_INTERVAL
+
+# Action « rechercher » : 10 produits au plus (ordre du site), réponse gardée 10 minutes par texte normalisé.
+SEARCH_MAX_RESULTS: Final = 10
+SEARCH_CACHE_TTL: Final = timedelta(minutes=10)
+# Au plus 6 recherches envoyées à Auchan par minute et par entrée (le cache ne compte pas) : rythme humain.
+SEARCH_MAX_PER_WINDOW: Final = 6
+SEARCH_WINDOW: Final = timedelta(minutes=1)
+
+# Vignettes : image du CDN public réduite (panier et recherche).
+THUMBNAIL_QUERY: Final = "width=160&format=jpg"

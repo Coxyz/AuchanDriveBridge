@@ -1,10 +1,15 @@
 # AuchanDriveBridge — contexte pour Claude
 
 Intégration Home Assistant **non officielle** pour Auchan Drive (auchan.fr), installable par HACS :
-`custom_components/auchan_drive/`. Liste « Panier Auchan » modifiable, cagnotte, prochain créneau, session.
-Statut : intégration complète sur la branche `feat/integration-ha` (pas encore fusionnée), essayée de bout en bout
-le 30/11/2026 dans une instance HA de développement avec le compte `dev`. Le POC (CLI, API FastAPI) a été supprimé :
-il reste dans l'historique git.
+`custom_components/auchan_drive/`. Liste « Panier Auchan » modifiable, cagnotte, prochain créneau, session ; depuis
+la version **0.2.0** (fusionnée dans `main`, tag `v0.2.0`, essai réel fait le 30/11/2026) : attribut `lignes`
+(détail du panier avec photos) et actions `auchan_drive.rechercher` / `auchan_drive.regler_quantite`.
+Statut : intégration (0.1) fusionnée dans `main`, essayée de bout en bout le 30/11/2026 dans une instance HA de
+développement avec le compte `dev`. Le POC (CLI, API FastAPI) a été supprimé : il reste dans l'historique git.
+
+Une **carte de dashboard personnelle** (panier avec photos, − / +, recherche et ajout) existe dans l'installation de
+l'utilisateur, **hors du dépôt** : elle s'appuie sur `lignes` et les deux actions. Ne pas l'ajouter au dépôt ; garder
+stables les noms des champs de `lignes` et de la réponse de `rechercher`.
 
 - Dépôt : `git@github.com:Coxyz/AuchanDriveBridge.git` (**public** depuis le 30/11/2026), branche `main`.
 - Contexte privé de l'installation (chemins, machine, déploiement, outils) : `CLAUDE.local.md`, non versionné
@@ -73,10 +78,21 @@ custom_components/auchan_drive/
                      panier 10 min (+ entretien toutes les 30 min, renouvelle si < 40 min), fidélité 6 h,
                      créneau 30 min
   entity.py          entité de base (appareil « Auchan Drive <drive> », type service, translation_key)
-  sensor.py          cagnotte, prochain_creneau, total_panier, articles_panier (somme des quantités)
+  sensor.py          cagnotte, prochain_creneau, total_panier, articles_panier (somme des quantités) ;
+                     articles_panier porte `lignes` (line_id, product_id, offer_id, nom, marque, conditionnement,
+                     quantite, disponible, prix_unitaire, prix_total en €, image) exclu de l'enregistreur
+                     (`_unrecorded_attributes`)
   binary_sensor.py   session (connectivity, diagnostic ; off si la lecture du panier échoue ou si bloqué)
   todo.py            « Panier Auchan » : modifier « ×N » (≤ 12, ×0 retire), cocher / supprimer = retirer ;
                      pas de création
+  services.py        actions du domaine (enregistrées dans `async_setup`, `config_entry_id` facultatif) :
+                     `rechercher` (`texte` 2–100 car., réponse seule : `produits`, 10 au plus, indisponibles
+                     compris ; `prix` nombre en €, `prix_mesure` texte au kilo/litre ; cache 10 min par texte
+                     normalisé, refusé si bloqué ou session perdue) ; `regler_quantite` (`product_id`, `offer_id`,
+                     `quantite` cible 0–12, 0 retire ; panier relu aussitôt) ; services.yaml
+  errors.py          traducteur d'erreurs partagé par la liste et les actions : `executer()` (= `run()` + erreurs
+                     traduites, ré-auth, `bloque`), `verifier_disponible()`, `erreur_de_saisie()` ; pas de copie
+  formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher`
   repairs.py         réparation DataDome : « Valider » retire l'option `blocked` et recharge l'entrée
   diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte)
   strings.json, translations/fr.json, translations/en.json
@@ -86,9 +102,10 @@ custom_components/auchan_drive/
     auth.py          start_login / finish_login (adresse collée), LoginError, account_fingerprint
     session.py       user_info, keep_alive (force-refresh)
     cart.py          CartApi (get, update groupé) ; cart_service.py : set_quantity (relit avant d'écrire)
+    catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon)
     account.py       drive (/journey), fidélité, prochain créneau
     client.py        AuchanClient (façade) ; models.py, errors.py, limits.py (12 par ligne)
-    parsing/         cart (JSON), loyalty, slot, store, _html, _json
+    parsing/         cart (JSON, image de la ligne), search, loyalty, slot, store, _images, _html, _json
 hacs.json            nom, render_readme, version minimale de HA (2026.10.0)
 tests/               core/ (respx, fixtures) et integration/ (pytest-homeassistant-custom-component) ;
                      fixtures/ anonymisées (voir son README)
@@ -128,7 +145,10 @@ Tout **hors du dépôt**, dans `~/.cache/auchan-ha-dev` (il contiendra une sessi
    soumettre `{"url": <adresse>}` **dans la minute**. Ne jamais afficher le lien,
    l'adresse, les cookies ni le jeton.
 6. Liste : `todo.get_items` / `todo.update_item` sur `todo.auchan_drive_<drive>_panier_auchan` (attention :
-   l'onboarding crée aussi `todo.shopping_list`), `homeassistant.update_entity` pour relire.
+   l'onboarding crée aussi `todo.shopping_list`), `homeassistant.update_entity` pour relire. Actions :
+   `POST /api/services/auchan_drive/rechercher?return_response` (`{"texte": "lait"}` → `service_response.produits`),
+   `POST /api/services/auchan_drive/regler_quantite` ; détail du panier dans l'attribut `lignes` de
+   `sensor.auchan_drive_<drive>_articles_dans_le_panier`.
 7. À la fin : panier `dev` vide, arrêt de `hass`, vérifier qu'aucun processus ne reste et que le port 8124 est
    fermé, puis `rm -rf ~/.cache/auchan-ha-dev`.
 
@@ -142,12 +162,16 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
 - Les fragments HTML exigent `Accept: application/crest` + `X-Crest-Renderer: <x>-renderer`, sinon 404.
 - `httpx.Client` se crée dans l'exécuteur (chargement des certificats interdit dans la boucle de HA).
 - L'onboarding d'une instance HA neuve crée aussi `todo.shopping_list` : viser la bonne entité `todo`.
+- Essai réel : si le lien de connexion reste sur la page Keycloak (`compte.auchan.fr`, reCAPTCHA) au lieu de revenir
+  sur `www.auchan.fr/#state=…&code=…`, le navigateur n'a plus de session Keycloak du compte `dev` (être connecté sur
+  `www.auchan.fr` ne suffit pas). Ouvrir le lien du flux au premier plan, laisser un humain se connecter **dans cet
+  onglet** (jamais de résolution de captcha), et qu'un script surveille l'onglet pour soumettre l'adresse de retour.
+- `prix_total` d'une ligne déduit remises et bons : il peut être inférieur à `prix_unitaire`.
 - Pièges de la machine de développement (shell, hooks, outils) : `CLAUDE.local.md`.
 
 ## Ce qui reste à faire (par priorité)
 
-1. **Revue et fusion de `feat/integration-ha`** dans `main`, puis push : **seulement avec l'accord de
-   l'utilisateur**.
+1. **Mise à jour 0.2.0** en production **par l'utilisateur**, via HACS ; la carte personnelle est posée ensuite.
 2. **Déploiement** en production **par l'utilisateur**, via HACS (dépôt personnalisé), puis connexion avec le
    vrai compte.
 3. **Synchronisation d'une liste de courses** (une entité `todo` de Home Assistant) vers

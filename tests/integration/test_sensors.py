@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -186,3 +187,60 @@ async def test_session_hors_ligne_si_blocage_vient_d_un_autre_coordinateur(
 
     assert entry.options["blocked"]
     assert hass.states.get(session).state == STATE_OFF
+
+
+async def test_lignes_du_panier_en_attribut(hass: HomeAssistant, auchan):
+    _avec_fixtures(auchan)
+    cart = auchan.results["cart"]
+    cart.lines[1] = replace(cart.lines[1], desired=4, actual=2, packaging="6x1l", image=None)
+    entry = await _charge_ok(hass, auchan)
+
+    articles = hass.states.get(_entity_id(hass, "sensor", entry, "articles_panier"))
+
+    # Ordre du panier ; prix en euros ; image réduite (vignette) ; stock limité : `quantite_disponible` < `quantite`.
+    assert articles.attributes["lignes"] == [
+        {
+            "line_id": "87290e7e-aa53-4ac8-b7c5-38bfd145c29a",
+            "product_id": "fe940762-4d98-46f6-b193-b7e7dd6ba000",
+            "offer_id": "03de7d5c-e479-5b05-8e60-2f4035b2636a",
+            "nom": "Vita'Vie Lait 12 vitamines",
+            "marque": "LACTEL",
+            "conditionnement": None,
+            "quantite": 1,
+            "quantite_disponible": 1,
+            "prix_unitaire": 6.81,
+            "prix_total": 5.71,
+            "image": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=160&format=jpg",
+        },
+        {
+            "line_id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
+            "product_id": "2195be55-0125-4266-9da4-360388afa760",
+            "offer_id": "b132c8db-1f19-56d3-95ef-a9fb559cc7b8",
+            "nom": "Lait demi-écrémé UHT",
+            "marque": "LACTEL",
+            "conditionnement": "6x1l",
+            "quantite": 4,
+            "quantite_disponible": 2,
+            "prix_unitaire": 7.59,
+            "prix_total": 7.59,
+            "image": None,
+        },
+    ]
+
+
+async def test_lignes_vides_si_panier_vide(hass: HomeAssistant, auchan):
+    entry = await _charge_ok(hass, auchan)
+
+    assert hass.states.get(_entity_id(hass, "sensor", entry, "articles_panier")).attributes["lignes"] == []
+
+
+async def test_lignes_exclues_de_l_enregistreur(hass: HomeAssistant, auchan):
+    _avec_fixtures(auchan)
+    entry = await _charge_ok(hass, auchan)
+
+    # L'enregistreur retire de chaque état les attributs listés dans `state_info["unrecorded_attributes"]`.
+    articles = hass.states.get(_entity_id(hass, "sensor", entry, "articles_panier"))
+    assert "lignes" in articles.state_info["unrecorded_attributes"]
+    # Les autres capteurs gardent leurs attributs enregistrés (la cagnotte n'a pas de `lignes`).
+    cagnotte = hass.states.get(_entity_id(hass, "sensor", entry, "cagnotte"))
+    assert "date_solde" not in cagnotte.state_info["unrecorded_attributes"]

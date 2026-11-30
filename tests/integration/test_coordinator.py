@@ -73,6 +73,7 @@ class FauxAuchan:
     def __init__(self):
         self.calls: list[str] = []
         self.kwargs: dict[str, dict] = {}  # arguments nommés du dernier appel, par nom
+        self.args: dict[str, tuple] = {}  # arguments positionnels du dernier appel, par nom
         self.errors: dict[str, Exception] = {}
         self.errors_once: dict[str, Exception] = {}  # levée au prochain appel seulement
         self.renew_cookie: str | None = None  # nouvelle valeur de connect.sid au prochain keep_alive
@@ -106,6 +107,7 @@ def _client(auchan: FauxAuchan, transport: FauxTransport):
     def methode(name, result=None):
         def f(*args, **kwargs):
             auchan.kwargs[name] = kwargs
+            auchan.args[name] = args
             auchan.call(name, transport)
             return auchan.results.get(name, result)
 
@@ -120,6 +122,7 @@ def _client(auchan: FauxAuchan, transport: FauxTransport):
             next_slot=methode("next_slot", NextSlot(text="Dès demain 10h", starts_at=None)),
         ),
         cart=SimpleNamespace(get=methode("cart", Cart(cart_id="panier", version=1, lines=[], total=Money(0)))),
+        catalog=SimpleNamespace(search=methode("search", [])),
     )
 
 

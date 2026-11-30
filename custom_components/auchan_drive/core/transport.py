@@ -294,7 +294,7 @@ def read_json(resp: Response, path: str) -> Any:
 def get_page(t: HttpTransport, path: str) -> Response:
     """Page HTML de l'espace client : une redirection hors du site veut dire « pas connecté »."""
     resp = t.request("GET", path, accept_json=False, follow_redirects=True)
-    if not resp.url.startswith(BASE_URL):
+    if urllib.parse.urlsplit(resp.url).hostname != urllib.parse.urlsplit(BASE_URL).hostname:
         raise NotAuthenticated(f"{path} : redirigé vers la connexion")
     if resp.status >= 400:
         raise ApiError(resp.status, path, resp.text)

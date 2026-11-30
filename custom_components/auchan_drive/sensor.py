@@ -1,4 +1,4 @@
-"""Capteurs : cagnotte, prochain créneau, total et nombre d'articles du panier."""
+"""Capteurs : cagnotte, prochain créneau, total et nombre d'articles du panier (avec le détail des lignes)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription
 
-from .core.models import Cart, Loyalty, Money, NextSlot
+from .core.models import Cart, CartLine, Loyalty, Money, NextSlot
 from .entity import AuchanEntity
+from .formats import prix, vignette
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -35,6 +36,29 @@ def _attributs_cagnotte(loyalty: Loyalty) -> dict[str, Any] | None:
         "expiration": loyalty.expires,
         "bons_a_activer": loyalty.vouchers_to_activate,
     }
+
+
+def _ligne(line: CartLine) -> dict[str, Any]:
+    return {
+        "line_id": line.line_id,
+        "product_id": line.product_id,
+        "offer_id": line.offer_id,
+        "nom": line.name,
+        "marque": line.brand,
+        "conditionnement": line.packaging,
+        "quantite": line.desired,
+        # Quantité qu'Auchan garde (stock limité : inférieure à `quantite`). Nom distinct du booléen `disponible`
+        # de `rechercher`.
+        "quantite_disponible": line.actual,
+        "prix_unitaire": prix(line.unit_price),
+        "prix_total": prix(line.total),
+        "image": vignette(line.image),
+    }
+
+
+def _attributs_panier(cart: Cart) -> dict[str, Any]:
+    """Détail du panier, dans son ordre : de quoi dessiner une carte (vignette, nom, quantité, prix)."""
+    return {"lignes": [_ligne(line) for line in cart.lines]}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,6 +102,7 @@ SENSORS: tuple[AuchanSensorDescription, ...] = (
         source="cart",
         # Somme des quantités demandées de chaque ligne (2 lots de lait + 1 pain = 3), pas le nombre de lignes.
         value_fn=lambda cart: sum(line.desired for line in cart.lines),
+        attrs_fn=_attributs_panier,
     ),
 )
 
@@ -91,6 +116,9 @@ async def async_setup_entry(
 
 class AuchanSensor(AuchanEntity[Cart | Loyalty | NextSlot | None], SensorEntity):
     entity_description: AuchanSensorDescription
+    # Détail du panier (« Articles dans le panier ») : utile à l'affichage, trop gros et trop changeant pour
+    # l'historique. Seul ce capteur a un attribut `lignes`.
+    _unrecorded_attributes = frozenset({"lignes"})
 
     @property
     def native_value(self) -> Any:

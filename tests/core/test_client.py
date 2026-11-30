@@ -4,6 +4,7 @@
 import json
 
 import pytest
+import respx
 
 from custom_components.auchan_drive.core.cart_service import set_quantity
 from custom_components.auchan_drive.core.errors import (
@@ -12,7 +13,7 @@ from custom_components.auchan_drive.core.errors import (
     DataDomeChallenge,
     NotAuthenticated,
 )
-from custom_components.auchan_drive.core.transport import BASE_URL, DEFAULT_UA
+from custom_components.auchan_drive.core.transport import BASE_URL, DEFAULT_UA, get_page
 from tests.fakes import CAPTCHA_URL, json_response, make_http_client
 
 BASE = BASE_URL
@@ -194,3 +195,12 @@ def test_cookies_envoyes_puis_exportes(mock_site):
     exportes = {c["name"]: c["value"] for c in client.transport.export_cookies()}
     assert exportes == {"connect.sid": "FAUX-SID", "lark-cart": "abc"}
     client.transport.close()
+
+
+def test_page_redirigee_vers_un_hote_voisin_est_hors_site(mock_site):
+    # « https://www.auchan.fr.example.com » commence par « https://www.auchan.fr » : seul l'hôte exact compte.
+    mock_site.get("/fidelite/accueil").respond(302, headers={"location": "https://www.auchan.fr.example.com/x"})
+    with respx.mock(assert_all_called=True, assert_all_mocked=True) as hors_site:
+        hors_site.get("https://www.auchan.fr.example.com/x").respond(200, text="<html>ailleurs</html>")
+        with pytest.raises(NotAuthenticated):
+            get_page(make_http_client().transport, "/fidelite/accueil")

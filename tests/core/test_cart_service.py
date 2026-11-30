@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from custom_components.auchan_drive.core.cart_service import set_quantity
-from custom_components.auchan_drive.core.errors import AuchanError, LimitExceeded
+from custom_components.auchan_drive.core.errors import AuchanError, CartChanged, LimitExceeded
 from custom_components.auchan_drive.core.models import CartLine, Money
 from tests.fakes import FakeAuchanClient, FakeCartApi
 
@@ -106,3 +108,61 @@ def test_set_quantity_sans_drive_leve_une_erreur():
     client = FakeAuchanClient(FakeCartApi(), store=None)
     with pytest.raises(AuchanError, match="aucun drive choisi"):
         set_quantity(client, "a", "o-a", 1)
+
+
+def test_set_quantity_cible_egale_a_la_quantite_lue_n_ecrit_rien():
+    cart = FakeCartApi([line("a", 2)])
+    client = FakeAuchanClient(cart)
+
+    result = set_quantity(client, "a", "o-a", 2)
+
+    assert cart.update_calls == []
+    assert client.account.store_calls == 0
+    assert result.requested == 2 and result.line is not None and result.line.desired == 2
+    assert result.cart.line_for("a") is not None  # panier relu, rendu tel quel
+
+
+def test_set_quantity_attendue_differente_n_ecrit_rien():
+    # La carte croyait 1 ; le panier (changé dans l'appli) en a 3 : « + » ne doit pas écrire 2.
+    cart = FakeCartApi([line("a", 3)])
+    client = FakeAuchanClient(cart)
+
+    with pytest.raises(CartChanged):
+        set_quantity(client, "a", "o-a", 2, expected=1)
+
+    assert cart.get_calls == 1
+    assert cart.update_calls == []
+    assert client.account.store_calls == 0
+
+
+def test_set_quantity_attendue_ligne_absente_vaut_zero():
+    cart = FakeCartApi()
+    set_quantity(FakeAuchanClient(cart), "a", "o-a", 1, expected=0)
+    assert len(cart.update_calls) == 1
+
+    # Ligne retirée ailleurs alors que la carte croyait 2 : rien n'est écrit.
+    vide = FakeCartApi()
+    with pytest.raises(CartChanged):
+        set_quantity(FakeAuchanClient(vide), "a", "o-a", 3, expected=2)
+    assert vide.update_calls == []
+
+
+def test_set_quantity_attendue_compare_le_maximum_de_desired_et_actual():
+    # Stock limité : 4 demandés, 2 servis. La carte affiche 4 : c'est la quantité attendue.
+    ligne = replace(line("a", 4), actual=2)
+    cart = FakeCartApi([ligne])
+
+    set_quantity(FakeAuchanClient(cart), "a", "o-a", 5, expected=4)
+
+    ((item,),) = cart.update_calls
+    assert item.quantity == 5
+
+
+def test_set_quantity_attendue_egale_ecrit():
+    cart = FakeCartApi([line("a", 2)])
+
+    result = set_quantity(FakeAuchanClient(cart), "a", "o-a", 3, expected=2)
+
+    ((item,),) = cart.update_calls
+    assert (item.quantity, item.line_id) == (3, "ligne-a")
+    assert result.line.desired == 3

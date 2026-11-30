@@ -44,6 +44,25 @@ class Loyalty:
 
 
 @dataclass(frozen=True)
+class Product:
+    """Vignette produit d'une page de recherche ou d'un rayon."""
+
+    product_id: str
+    offer_id: str | None
+    seller_id: str | None
+    name: str
+    brand: str | None
+    packaging: str | None
+    price: Money | None
+    unit_price: str | None
+    available: bool
+    stock: int | None
+    reference: str | None  # ex. C1815434 (dans l'URL /…/pr-C1815434)
+    url: str | None
+    image: str | None = None  # image d'origine sur le CDN public
+
+
+@dataclass(frozen=True)
 class CartLine:
     line_id: str
     product_id: str
@@ -56,6 +75,8 @@ class CartLine:
     max_qty: int | None
     unit_price: Money | None
     total: Money | None
+    image: str | None = None  # image d'origine sur le CDN public (1re de `product.images`)
+    packaging: str | None = None  # conditionnement (« 6x1l »), absent du JSON du panier
 
 
 @dataclass

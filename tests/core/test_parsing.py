@@ -1,12 +1,13 @@
 """Tests du parsing de la fidélité sur les fixtures anonymisées (avec et sans carte)."""
 
+import json
 from dataclasses import fields
 
 import pytest
 
 from custom_components.auchan_drive.core.errors import SchemaChanged
 from custom_components.auchan_drive.core.models import Loyalty, Money
-from custom_components.auchan_drive.core.parsing import parse_loyalty
+from custom_components.auchan_drive.core.parsing import parse_cart, parse_loyalty
 
 
 def test_parse_loyalty_sans_carte(load_fixture):
@@ -64,3 +65,17 @@ def test_parse_loyalty_avec_page(load_fixture):
 def test_parse_loyalty_infos_courtes_sans_montant():
     loy = parse_loyalty("<div>Pas de carte</div>")
     assert loy.balance is None
+
+
+def test_parse_cart_lit_l_image_et_laisse_le_conditionnement_vide(load_fixture):
+    lignes = parse_cart(json.loads(load_fixture("cart.json"))).lines
+    assert lignes[0].image == "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/"
+    assert all(ligne.image and ligne.image.startswith("https://cdn.auchan.fr/media/") for ligne in lignes)
+    assert all(ligne.packaging is None for ligne in lignes)  # absent du JSON du panier
+
+
+def test_parse_cart_ligne_sans_image(load_fixture):
+    data = json.loads(load_fixture("cart.json"))
+    data["cart"]["items"][0]["product"]["images"] = []
+    del data["cart"]["items"][1]["product"]["images"]
+    assert [ligne.image for ligne in parse_cart(data).lines] == [None, None]

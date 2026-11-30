@@ -14,7 +14,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -33,7 +33,15 @@ from .const import (
     OPT_BLOCKED,
     SLOT_INTERVAL,
 )
-from .core.errors import ApiError, DataDomeChallenge, NetworkError, NoStoreSelected, NotAuthenticated, SchemaChanged
+from .core.errors import (
+    ApiError,
+    CartChanged,
+    DataDomeChallenge,
+    NetworkError,
+    NoStoreSelected,
+    NotAuthenticated,
+    SchemaChanged,
+)
 from .core.models import Cart, Loyalty, NextSlot, StoreContext
 from .core.transport import Pacer
 
@@ -57,7 +65,7 @@ _CART_ERROR_KEYS = {
     "99006": "quantite_max_auchan",
 }
 # Erreurs d'écriture du panier à montrer telles quelles à l'utilisateur (la liste reprend ces clés).
-CART_ERROR_KEYS: frozenset[str] = frozenset({*_CART_ERROR_KEYS.values(), "aucun_drive"})
+CART_ERROR_KEYS: frozenset[str] = frozenset({*_CART_ERROR_KEYS.values(), "aucun_drive", "panier_modifie"})
 
 
 def _failed(key: str) -> UpdateFailed:
@@ -84,6 +92,11 @@ class AuchanRuntime:
     last_keep_alive: float | None = None
     # Session refusée par Auchan : plus aucune requête jusqu'au rechargement de l'entrée (après la ré-auth).
     auth_failed: bool = False
+    # Cache de l'action « rechercher » : texte normalisé → (`time.monotonic()` de la lecture, réponse). Vidé au
+    # déchargement ; jamais écrit sur disque.
+    recherches: dict[str, tuple[float, dict[str, Any]]] = field(default_factory=dict)
+    # Instants (`time.monotonic()`) des recherches envoyées à Auchan dans la dernière minute (le cache ne compte pas).
+    recherches_envoyees: list[float] = field(default_factory=list)
 
     @property
     def coordinators(self) -> tuple[DataUpdateCoordinator[Any], ...]:
@@ -169,6 +182,8 @@ async def run[T](hass: HomeAssistant, entry: AuchanConfigEntry, fn: Callable[[Au
             raise _failed("reponse_inattendue") from None
         except NoStoreSelected:
             raise _failed("aucun_drive") from None
+        except CartChanged:
+            raise _failed("panier_modifie") from None
         except Exception as err:  # jamais de trace : elle pourrait citer une réponse ou un cookie
             _LOGGER.error("Lecture d'Auchan impossible (%s)", type(err).__name__)
             raise _failed("erreur_inattendue") from None

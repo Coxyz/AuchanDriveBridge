@@ -14,6 +14,15 @@ def _first_ean(product: dict) -> str | None:
     return first.get("value") if isinstance(first, dict) else str(first)
 
 
+def _first_image(product: dict) -> str | None:
+    """URL d'origine de la première image (CDN public), sinon None."""
+    for image in product.get("images") or []:
+        url = image.get("url") if isinstance(image, dict) else None
+        if url:
+            return url
+    return None
+
+
 def parse_cart(data: dict) -> Cart:
     """Parse la réponse de GET /cart et POST /cart/update (même format)."""
     c = req(data, "cart")
@@ -35,6 +44,8 @@ def parse_cart(data: dict) -> Cart:
                 max_qty=offering.get("maxQuantity"),
                 unit_price=Money.parse(prices.get("price")),
                 total=Money.parse(prices.get("totalPrice")),
+                image=_first_image(product),
+                packaging=None,  # absent du JSON du panier
             )
         )
     return Cart(

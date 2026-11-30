@@ -86,6 +86,13 @@ class NoStoreSelected(AuchanError):
         super().__init__("aucun drive choisi sur le compte : choisis-en un sur le site d'Auchan")
 
 
+class CartChanged(AuchanError):
+    """Le panier relu n'a pas la quantité attendue : il a changé ailleurs (appli, site). Rien n'a été écrit."""
+
+    def __init__(self) -> None:
+        super().__init__("le panier a changé ailleurs : vérifie la quantité et réessaie")
+
+
 class SchemaChanged(AuchanError):
     """La réponse ne ressemble plus à ce qu'on attend : le site a probablement changé.
 

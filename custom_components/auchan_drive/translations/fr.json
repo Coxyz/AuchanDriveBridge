@@ -77,6 +77,27 @@
     },
     "aucun_drive": {
       "message": "Aucun drive choisi sur le compte Auchan : choisis-en un sur auchan.fr, puis réessaie."
+    },
+    "echec_recherche": {
+      "message": "La recherche Auchan n'a pas abouti. Réessaie plus tard."
+    },
+    "quantite_negative": {
+      "message": "Quantité {quantite} refusée : au moins 0 (0 retire l'article)."
+    },
+    "aucune_entree": {
+      "message": "Aucun compte Auchan Drive n'est chargé : ajoute ou réactive l'intégration."
+    },
+    "plusieurs_entrees": {
+      "message": "Plusieurs comptes Auchan Drive sont chargés : choisis-en un avec le paramètre « Compte » (config_entry_id)."
+    },
+    "entree_introuvable": {
+      "message": "Ce compte Auchan Drive est introuvable ou n'est pas chargé."
+    },
+    "panier_modifie": {
+      "message": "Le panier a changé ailleurs : vérifie la quantité et réessaie."
+    },
+    "trop_de_recherches": {
+      "message": "Trop de recherches : au plus {max} par minute. Réessaie dans un instant."
     }
   },
   "issues": {
@@ -115,6 +136,48 @@
     "todo": {
       "panier": {
         "name": "Panier Auchan"
+      }
+    }
+  },
+  "services": {
+    "rechercher": {
+      "name": "Rechercher un produit",
+      "description": "Cherche des produits dans le drive Auchan du compte (10 au plus, indisponibles compris) et renvoie leur fiche : identifiants, nom, marque, conditionnement, prix, disponibilité et vignette.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Auchan Drive à utiliser ; facultatif s'il n'y en a qu'un."
+        },
+        "texte": {
+          "name": "Texte",
+          "description": "Ce qu'il faut chercher (2 à 100 caractères), par exemple « lait demi-écrémé »."
+        }
+      }
+    },
+    "regler_quantite": {
+      "name": "Régler la quantité",
+      "description": "Fixe la quantité d'un produit dans le panier Auchan (0 le retire, 12 au plus) ; le panier écrit est montré juste après.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Auchan Drive à utiliser ; facultatif s'il n'y en a qu'un."
+        },
+        "product_id": {
+          "name": "Produit",
+          "description": "Identifiant du produit (product_id d'un résultat de recherche ou d'une ligne du panier)."
+        },
+        "offer_id": {
+          "name": "Offre",
+          "description": "Identifiant de l'offre (offer_id d'un résultat de recherche ou d'une ligne du panier)."
+        },
+        "quantite": {
+          "name": "Quantité",
+          "description": "Quantité voulue dans le panier, de 0 (retirer) à 12."
+        },
+        "quantite_actuelle": {
+          "name": "Quantité actuelle",
+          "description": "Quantité que tu crois au panier (0 si le produit n'y est pas). Si le panier en a une autre, rien n'est écrit : il a changé ailleurs."
+        }
       }
     }
   }

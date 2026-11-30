@@ -12,16 +12,14 @@ import re
 from typing import TYPE_CHECKING
 
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.entity import EntityDescription
-from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from .const import DOMAIN, OPT_BLOCKED
-from .coordinator import CART_ERROR_KEYS, run
 from .core.cart_service import set_quantity
 from .core.limits import MAX_QTY_PER_LINE
 from .core.models import Cart, CartLine
 from .entity import AuchanEntity
+from .errors import erreur as _erreur
+from .errors import executer
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -77,10 +75,6 @@ def _description(line: CartLine) -> str | None:
     return texte or None
 
 
-def _erreur(cle: str, **placeholders: str) -> HomeAssistantError:
-    return HomeAssistantError(translation_domain=DOMAIN, translation_key=cle, translation_placeholders=placeholders)
-
-
 async def async_setup_entry(
     hass: HomeAssistant, entry: AuchanConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -88,7 +82,7 @@ async def async_setup_entry(
 
 
 class CartTodoList(AuchanEntity[Cart], TodoListEntity):
-    """Le panier : supprimer, cocher, changer la quantité. Chaque écriture est suivie d'une relecture du panier."""
+    """Le panier : supprimer, cocher, changer la quantité. Chaque écriture met la liste à jour avec le panier écrit."""
 
     _attr_supported_features = TodoListEntityFeature.DELETE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
 
@@ -156,21 +150,14 @@ class CartTodoList(AuchanEntity[Cart], TodoListEntity):
         runtime = entry.runtime_data
         seller_id = runtime.store.seller_id if runtime.store else None  # sinon `set_quantity` lit le drive
 
-        def job(client: AuchanClient) -> None:
-            for line, quantite in changements:
+        def job(client: AuchanClient) -> Cart:
+            resultats = [
                 set_quantity(client, line.product_id, line.offer_id, quantite, seller_id=seller_id)
+                for line, quantite in changements
+            ]
+            return resultats[-1].cart  # `changements` n'est pas vide : panier rendu par la dernière écriture
 
-        try:
-            await run(hass, entry, job)
-        except ConfigEntryAuthFailed:
-            entry.async_start_reauth(hass)
-            raise _erreur("session_expiree") from None
-        except UpdateFailed as err:
-            if entry.options.get(OPT_BLOCKED):
-                raise _erreur("bloque") from None
-            # Une partie des lignes a pu être écrite : la liste suit le panier réel.
-            await runtime.cart.async_refresh()
-            # Article indisponible, quantité maximale d'Auchan, aucun drive : dit tel quel ; le reste, échec générique.
-            raise _erreur(err.translation_key if err.translation_key in CART_ERROR_KEYS else "echec_panier") from None
-        # Relecture immédiate, sans l'anti-rebond : à la fin du service, la liste montre déjà le panier écrit.
-        await runtime.cart.async_refresh()
+        # Après un échec, le panier est relu : une partie des lignes a pu être écrite, la liste suit le panier réel.
+        cart = await executer(hass, entry, job, echec="echec_panier", relire_panier=True)
+        # Panier rendu par la dernière écriture : à la fin du service, la liste le montre déjà, sans lecture de plus.
+        runtime.cart.async_set_updated_data(cart)

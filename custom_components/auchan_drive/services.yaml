@@ -1,0 +1,43 @@
+rechercher:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: auchan_drive
+    texte:
+      required: true
+      example: "lait demi-écrémé"
+      selector:
+        text:
+
+regler_quantite:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: auchan_drive
+    product_id:
+      required: true
+      selector:
+        text:
+    offer_id:
+      required: true
+      selector:
+        text:
+    quantite:
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 0
+          max: 12
+          step: 1
+          mode: box
+    quantite_actuelle:
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 99
+          step: 1
+          mode: box

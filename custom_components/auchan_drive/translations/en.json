@@ -77,6 +77,27 @@
     },
     "aucun_drive": {
       "message": "No drive is selected on the Auchan account: choose one on auchan.fr, then retry."
+    },
+    "echec_recherche": {
+      "message": "The Auchan search failed. Try again later."
+    },
+    "quantite_negative": {
+      "message": "Quantity {quantite} refused: at least 0 (0 removes the item)."
+    },
+    "aucune_entree": {
+      "message": "No Auchan Drive account is loaded: add or re-enable the integration."
+    },
+    "plusieurs_entrees": {
+      "message": "Several Auchan Drive accounts are loaded: pick one with the “Account” field (config_entry_id)."
+    },
+    "entree_introuvable": {
+      "message": "This Auchan Drive account cannot be found or is not loaded."
+    },
+    "panier_modifie": {
+      "message": "The cart changed elsewhere: check the quantity and try again."
+    },
+    "trop_de_recherches": {
+      "message": "Too many searches: at most {max} per minute. Try again in a moment."
     }
   },
   "issues": {
@@ -115,6 +136,48 @@
     "todo": {
       "panier": {
         "name": "Auchan cart"
+      }
+    }
+  },
+  "services": {
+    "rechercher": {
+      "name": "Search for a product",
+      "description": "Searches the account's Auchan drive (at most 10 products, unavailable ones included) and returns their details: identifiers, name, brand, packaging, price, availability and thumbnail.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Auchan Drive account to use; optional when there is only one."
+        },
+        "texte": {
+          "name": "Text",
+          "description": "What to search for (2 to 100 characters), for example “lait demi-écrémé”."
+        }
+      }
+    },
+    "regler_quantite": {
+      "name": "Set quantity",
+      "description": "Sets a product's quantity in the Auchan cart (0 removes it, at most 12); the written cart is shown right after.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Auchan Drive account to use; optional when there is only one."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "Product identifier (product_id of a search result or a cart line)."
+        },
+        "offer_id": {
+          "name": "Offer",
+          "description": "Offer identifier (offer_id of a search result or a cart line)."
+        },
+        "quantite": {
+          "name": "Quantity",
+          "description": "Wanted quantity in the cart, from 0 (remove) to 12."
+        },
+        "quantite_actuelle": {
+          "name": "Current quantity",
+          "description": "Quantity you believe is in the cart (0 if the product is not there). If the cart has another one, nothing is written: it changed elsewhere."
+        }
       }
     }
   }

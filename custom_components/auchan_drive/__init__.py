@@ -6,12 +6,17 @@ import logging
 from functools import partial
 from typing import TYPE_CHECKING
 
+from homeassistant.helpers import config_validation as cv
+
 from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_BLOCKED
 from .core.client import AuchanClient
 from .core.transport import DEFAULT_UA, HttpTransport
 
-if TYPE_CHECKING:  # le cœur (`core/`) s'importe sans Home Assistant : les modules HA sont importés à l'usage
+# Ce paquet (l'intégration) importe Home Assistant. Invariant : aucun module de `core/` n'importe Home Assistant ;
+# `core` s'importe seul, comme paquet racine (tests/core/test_sans_home_assistant.py).
+if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.typing import ConfigType
 
     from .coordinator import AuchanConfigEntry
 
@@ -19,6 +24,18 @@ _LOGGER = logging.getLogger(__name__)
 
 # Noms de plateformes (valeurs de `Platform`) ; `todo` = la liste « Panier Auchan ».
 PLATFORMS: list[str] = ["sensor", "binary_sensor", "todo"]
+
+
+# Configuration par l'interface seulement : une section YAML `auchan_drive:` est signalée par HA.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Actions du domaine (`rechercher`, `regler_quantite`) : enregistrées une fois, valables pour chaque entrée."""
+    from .services import async_setup_services
+
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bool:
@@ -89,10 +106,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bo
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bool:
-    """Décharge les plateformes puis ferme le client (dans l'exécuteur), une fois la requête en cours terminée."""
+    """Décharge les plateformes, vide le cache de recherche, puis ferme le client (dans l'exécuteur).
+
+    Le client n'est fermé qu'une fois la requête en cours terminée.
+    """
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         runtime = entry.runtime_data
+        runtime.recherches.clear()
         async with runtime.lock:
             await hass.async_add_executor_job(runtime.client.transport.close)
     return unloaded

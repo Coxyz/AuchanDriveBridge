@@ -8,6 +8,7 @@ from bs4 import Tag
 
 from ..models import Money
 
+REF_RE = re.compile(r"/pr-(C\d+)")
 _EURO_RE = re.compile(r"(\d+(?:[  ]\d{3})*(?:,\d{1,2})?)\s*€")
 
 

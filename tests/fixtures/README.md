@@ -14,7 +14,14 @@ carte de 16 à 19 chiffres), par un script du POC aujourd'hui retiré du dépôt
 | `cart_empty.json` | `GET /cart` vide |
 | `loyalty_infos.html` | `GET /client/accueil/loyalty-infos` : état « pas de carte de fidélité » |
 | `loyalty_page.html` | `GET /fidelite/accueil` |
+| `search_lait.html` | `GET /recherche?text=lait` (42 produits) ; clé `apiKey` de suivi remplacée par `FAUX` |
+| `search_redirect.html` | page rayon atteinte par la redirection 301 de la recherche (36 produits) ; clé `apiKey` de suivi remplacée par `FAUX` |
+| `search_vide.html` | `GET /recherche?text=zzqxwvkj` (anonyme), puis **vidée de ses vignettes** à la main (le site renvoie des résultats approchants même pour un mot absurde) ; clé `apiKey` de suivi remplacée par `FAUX`. Sert à tester « page de recherche sans résultat » |
 | `slot_fragment.html` | `GET /fragment/slot?displayMode=JOURNEY_BUTTON` |
+
+Dans les trois pages de recherche, la clé `apiKey` vaut `FAUX`, et le drive affiché dans l'en-tête
+(`context-header__pos`) est « Auchan Drive Exemple », jamais celui du compte : `test_fixtures_de_recherche_anonymisees`
+le vérifie.
 
 ## Fixtures SYNTHÉTIQUES (non capturées)
 

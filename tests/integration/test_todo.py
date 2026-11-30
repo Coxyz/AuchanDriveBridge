@@ -26,6 +26,7 @@ from custom_components.auchan_drive.core.errors import (
     NoStoreSelected,
     NotAuthenticated,
 )
+from custom_components.auchan_drive.core.models import UpdateResult
 from custom_components.auchan_drive.core.parsing import parse_cart
 from custom_components.auchan_drive.todo import parse_quantity
 
@@ -40,7 +41,7 @@ DEMI_ECREME = "9684ccb4-a557-420b-bb93-2df1a51b9b46"
 
 @pytest.fixture
 def ecritures(auchan):
-    """Faux `set_quantity` : une « requête » du faux client ; retire ou change la ligne dans le panier renvoyé."""
+    """Faux `set_quantity` : une « requête » du faux client ; retire ou change la ligne, rend le panier écrit."""
     appels: list[tuple[str, str, int, str | None]] = []
 
     def faux_set_quantity(client, product_id, offer_id, quantity, *, seller_id=None):
@@ -52,6 +53,8 @@ def ecritures(auchan):
             for line in cart.lines
         ]
         cart.lines = [line for line in lignes if line.desired > 0]
+        ecrit = replace(cart, lines=list(cart.lines))
+        return UpdateResult(requested=quantity, cart=ecrit, line=ecrit.line_for(product_id))
 
     with patch(f"{TODO}.set_quantity", side_effect=faux_set_quantity):
         yield appels
@@ -216,7 +219,7 @@ async def test_supprimer_plusieurs_lignes_une_a_une(hass: HomeAssistant, auchan,
 
     assert ecritures == [(a.product_id, a.offer_id, 0, "vendeur"), (b.product_id, b.offer_id, 0, "vendeur")]
     assert auchan.max_in_flight == 1
-    assert hass.states.get(entity_id).state == "0"
+    assert hass.states.get(entity_id).state == "0"  # panier rendu par la dernière écriture
 
 
 async def test_supprimer_ignore_un_uid_inconnu(hass: HomeAssistant, auchan, panier, ecritures):
@@ -385,7 +388,7 @@ async def test_modifier_resume_invalide(hass: HomeAssistant, auchan, panier, ecr
     assert auchan.calls == avant  # aucune requête
 
 
-async def test_rafraichi_apres_modification(hass: HomeAssistant, auchan, panier, ecritures):
+async def test_a_jour_apres_modification_sans_relecture(hass: HomeAssistant, auchan, panier, ecritures):
     entry = await _charge_ok(hass, auchan)
     entity_id = _todo_id(hass, entry)
     lectures = auchan.calls.count("cart")
@@ -393,13 +396,16 @@ async def test_rafraichi_apres_modification(hass: HomeAssistant, auchan, panier,
     await _renommer(hass, entity_id, DEMI_ECREME, "Lait demi-écrémé UHT ×3")
     await hass.async_block_till_done()
 
-    assert auchan.calls.count("cart") == lectures + 1  # panier relu juste après l'écriture
+    # Le panier rendu par l'écriture met la liste à jour : aucune lecture de plus.
+    assert auchan.calls.count("cart") == lectures
     elements = await _elements(hass, entity_id)
     assert elements[1]["summary"] == "Lait demi-écrémé UHT ×3"
 
 
-async def test_relu_immediatement_meme_apres_un_rafraichissement_recent(hass: HomeAssistant, auchan, panier, ecritures):
-    """Une relecture toute récente (anti-rebond de 10 s en cours) ne doit pas différer celle qui suit l'écriture."""
+async def test_a_jour_immediatement_meme_apres_un_rafraichissement_recent(
+    hass: HomeAssistant, auchan, panier, ecritures
+):
+    """Une relecture toute récente (anti-rebond de 10 s en cours) ne doit pas différer la mise à jour de la liste."""
     entry = await _charge_ok(hass, auchan)
     entity_id = _todo_id(hass, entry)
     await entry.runtime_data.cart.async_request_refresh()  # ouvre la fenêtre d'anti-rebond
@@ -411,7 +417,7 @@ async def test_relu_immediatement_meme_apres_un_rafraichissement_recent(hass: Ho
         "todo", "update_item", {"entity_id": entity_id, "item": DEMI_ECREME, "status": "completed"}, blocking=True
     )
 
-    assert auchan.calls.count("cart") == lectures + 1
+    assert auchan.calls.count("cart") == lectures  # panier rendu par l'écriture, pas relu
     assert int(hass.states.get(entity_id).state) == avant - 1
 
 
