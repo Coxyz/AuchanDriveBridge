@@ -5,16 +5,27 @@ Leurs handlers reçoivent `(profile, args)` (marqués `standalone=True`) et impo
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 from pathlib import Path
 
 from ... import config
 from ...auchan.client import AuchanClient
 from ...auchan.transport import make_transport
-from ...domain.errors import NotAuthenticated
+from ...domain.errors import AuchanError, NotAuthenticated
+
+
+def _require_desktop(command: str, module: str) -> None:
+    """Vérifie l'extra `desktop` AVANT de commencer : `uv run` sans `--extra desktop` le désinstalle."""
+    if importlib.util.find_spec(module) is None:
+        raise AuchanError(
+            f"module « {module} » absent : les outils Mac sont dans l'extra `desktop`.\n"
+            f"   Lance : uv run --extra desktop auchan {command}"
+        )
 
 
 def cmd_login(profile: config.Profile, args) -> int:
+    _require_desktop("login", "playwright")
     from ...desktop.browser import login
 
     login(profile)
@@ -22,6 +33,7 @@ def cmd_login(profile: config.Profile, args) -> int:
 
 
 def cmd_import_chrome(profile: config.Profile, args) -> int:
+    _require_desktop("import-chrome", "cryptography")
     from ...desktop.chrome_import import import_session, preview
 
     selected, profiles, names = preview(args.chrome_profile)
@@ -53,6 +65,7 @@ def cmd_import_chrome(profile: config.Profile, args) -> int:
 
 
 def cmd_capture(profile: config.Profile, args) -> int:
+    _require_desktop("capture", "playwright")
     from ...desktop.browser import capture
     from ...desktop.routes import load, summarize, to_markdown
 

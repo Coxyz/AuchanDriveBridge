@@ -21,26 +21,28 @@ e-mail, « Se souvenir de moi ». Ensuite, tout passe par les endpoints JSON int
 ```bash
 git clone git@github.com:Coxyz/AuchanDriveBridge.git
 cd AuchanDriveBridge
-uv sync --all-extras    # sur le Mac : avec les outils de bureau (extra `desktop`)
-uv sync                 # ailleurs (serveur, Raspberry Pi) : CLI HTTP et API seulement
+uv sync                 # CLI HTTP et API (Mac, serveur, Raspberry Pi)
 ```
 
 L'extra `desktop` (Playwright, cryptography) n'est utile qu'à `login`, `import-chrome`, `capture`
-et `--transport browser`. Ces commandes utilisent le **Google Chrome installé** (`channel="chrome"`),
+et `--transport browser`. **Passe `--extra desktop` à chaque `uv run` de ces commandes**
+(`uv run --extra desktop auchan import-chrome`) : `uv run` remet l'environnement à l'état par défaut
+à chaque appel et retire donc l'extra installé par un `uv sync --all-extras` précédent. Sans l'extra,
+ces commandes s'arrêtent avec un message qui donne la bonne commande. Ces commandes utilisent le **Google Chrome installé** (`channel="chrome"`),
 donc aucun navigateur à télécharger. À défaut : `uv run playwright install chromium`.
 
 ## Protocole de test (preuve de faisabilité)
 
 | Étape | Commande | Ce qu'on vérifie |
 |---|---|---|
-| 1. Connexion | `uv run auchan import-chrome` **ou** `uv run auchan login` | Soit tu réutilises la session de ton Chrome habituel (voir plus bas), soit un Chrome dédié s'ouvre pour te connecter (coche « Se souvenir de moi ») et choisir ton drive. La session est exportée dans `state/`. |
+| 1. Connexion | `uv run --extra desktop auchan import-chrome` **ou** `uv run --extra desktop auchan login` | Soit tu réutilises la session de ton Chrome habituel (voir plus bas), soit un Chrome dédié s'ouvre pour te connecter (coche « Se souvenir de moi ») et choisir ton drive. La session est exportée dans `state/`. |
 | 2. État | `uv run auchan status` | Connecté ? Quel drive ? Le panier est-il lisible **en HTTP pur** ? |
 | 3. Recherche | `uv run auchan search "lait demi-écrémé"` | Prix, `productId`, `offerId` et stock du drive |
 | 4. Bout en bout | `uv run auchan smoke` | Recherche, ajout ×1, relecture puis retrait. Seul un produit absent du panier est touché. |
 | 5. Téléphone | ajoute un produit avec `set`, regarde l'app | Le panier rempli en HTTP apparaît-il dans l'app Auchan ? |
-| 6. Plan B | `uv run auchan --transport browser smoke` | Les mêmes requêtes, exécutées dans Chrome |
+| 6. Plan B | `uv run --extra desktop auchan --transport browser smoke` | Les mêmes requêtes, exécutées dans Chrome |
 | 7. Durée de session | `uv run auchan refresh` (à J+1, J+7…) | Le **SSO silencieux** renouvelle-t-il la session sans mot de passe ni navigateur ? |
-| 8. Découverte | `uv run auchan capture` | Enregistre toutes les routes pendant que tu navigues : créneaux, commandes, favoris, fidélité. |
+| 8. Découverte | `uv run --extra desktop auchan capture` | Enregistre toutes les routes pendant que tu navigues : créneaux, commandes, favoris, fidélité. |
 | 9. Catalogue | `uv run auchan routes captures/*.jsonl --out docs/routes-capturees.md` | Résume les captures en tableau de routes |
 
 ### Réutiliser ta session Chrome (macOS)
@@ -48,8 +50,8 @@ donc aucun navigateur à télécharger. À défaut : `uv run playwright install 
 Déjà connecté à auchan.fr dans ton Chrome habituel ? Inutile de te reconnecter :
 
 ```bash
-uv run auchan import-chrome --dry-run   # montre le profil et les cookies concernés, sans rien lire de secret
-uv run auchan import-chrome             # macOS demande l'accès à « Chrome Safe Storage » : Autoriser
+uv run --extra desktop auchan import-chrome --dry-run   # montre le profil et les cookies concernés, sans rien lire de secret
+uv run --extra desktop auchan import-chrome             # macOS demande l'accès à « Chrome Safe Storage » : Autoriser
 uv run auchan status
 ```
 
