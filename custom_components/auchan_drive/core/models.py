@@ -1,0 +1,85 @@
+"""Modèles du domaine : dataclasses pures, sans I/O."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Money:
+    amount: int  # en centimes
+    currency: str = "EUR"
+
+    @classmethod
+    def parse(cls, d: Any) -> Money | None:
+        if isinstance(d, dict) and isinstance(d.get("amount"), int):
+            return cls(d["amount"], d.get("currency") or "EUR")
+        return None
+
+    def __str__(self) -> str:
+        euros = f"{self.amount / 100:.2f}".replace(".", ",")
+        return f"{euros} €" if self.currency == "EUR" else f"{euros} {self.currency}"
+
+
+@dataclass(frozen=True)
+class StoreContext:
+    seller_id: str
+    store_reference: str | None
+    name: str | None
+    channels: list[str]
+    address: str
+
+
+@dataclass
+class Loyalty:
+    balance: Money | None  # cagnotte Waaoh!
+    balance_date: str | None  # « au 21/11/2026 »
+    expires: str | None  # « Jusqu'au 31/01/28 »
+    vouchers_to_activate: int | None
+    vouchers_savings: Money | None
+    challenges_balance: Money | None
+    challenges_progress: str | None  # ex. « 0 / 10 »
+    challenges_until: str | None
+
+
+@dataclass(frozen=True)
+class CartLine:
+    line_id: str
+    product_id: str
+    offer_id: str
+    name: str | None
+    brand: str | None
+    ean: str | None
+    desired: int
+    actual: int
+    max_qty: int | None
+    unit_price: Money | None
+    total: Money | None
+
+
+@dataclass
+class Cart:
+    cart_id: str
+    version: int | None
+    lines: list[CartLine]
+    total: Money | None
+    revised: list[Any] = field(default_factory=list)
+
+    def line_for(self, product_id: str) -> CartLine | None:
+        return next((line for line in self.lines if line.product_id == product_id), None)
+
+
+@dataclass
+class UpdateResult:
+    requested: int
+    cart: Cart
+    line: CartLine | None
+
+
+@dataclass(frozen=True)
+class NextSlot:
+    """Prochain créneau proposé (lu dans le fragment « Dès … »)."""
+
+    text: str
+    starts_at: str | None

@@ -2,6 +2,10 @@
 state/
 # Captures réseau : contiennent des données personnelles (commandes, adresse…)
 captures/
+# Contexte privé de l'installation pour Claude (chemins, serveur, outils) : jamais versionné
+CLAUDE.local.md
+# Dossier écrit par le MCP Playwright ; l'instance HA de développement vit hors du dépôt (~/.cache/auchan-ha-dev)
+.playwright-mcp/
 
 .venv/
 __pycache__/

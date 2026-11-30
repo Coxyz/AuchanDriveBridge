@@ -70,7 +70,7 @@ Le client axios est créé dans `/xch/v8/checkout/js/app.<hash>.js` :
 
 xsell utilise sa propre clé (`xsellApiKey`), servie par `GET /xsell/config`, dans l'en-tête `X-Gravitee-API-KEY`.
 
-> ⚠️ Pendant ce relevé, la sonde de `api.auchan.fr` avec la clé extraite a été **refusée par le système de permissions** de l'agent. Aucune route de `api.auchan.fr` n'a donc été appelée. Elles sont à observer **depuis le navigateur connecté** (mode capture du POC).
+> ⚠️ Pendant ce relevé, la sonde de `api.auchan.fr` avec la clé extraite a été **refusée par le système de permissions** de l'agent. Aucune route de `api.auchan.fr` n'a donc été appelée. Elles sont à observer **depuis le navigateur connecté** (outils de développement du navigateur).
 
 ---
 
@@ -81,10 +81,10 @@ xsell utilise sa propre clé (`xsellApiKey`), servie par `GET /xsell/config`, da
 | Méthode | Chemin | Paramètres | Connexion requise | Réponse | Usage | Statut |
 |---|---|---|---|---|---|---|
 | GET | `/auth/config` | – | non | `{"url":"https://compte.auchan.fr/auth","realm":"auchan.fr"}` | Config Keycloak | 🟢 |
-| GET | `/auth/user-info` | – | non (renvoie `authenticated:false`) | `{"authenticated":false,"skipCheckSso":false}`, plus un `token` une fois connecté (supposé) | **Source du Bearer pour `api.auchan.fr`** | 🟢 / 🔐 |
-| GET | `/auth/force-refresh` | – | oui | ? | Rafraîchit le token d'accès | 👁️ |
-| GET | `/auth/login/{redirect}` (ex. `/auth/login/2F`) | – | non | 302 vers Keycloak `…/protocol/openid-connect/auth?client_id=lark-crest…` | Lance l'OIDC. Avec un cookie SSO Keycloak valide, reconnexion **silencieuse** probable | 🟢 |
-| GET | `/auth/silent-check-sso` | – | – | HTML (iframe) | Vérification SSO silencieuse | 👁️ |
+| GET | `/auth/user-info` | – | non (renvoie `authenticated:false`) | `{"authenticated":false,"skipCheckSso":false}` ; connecté : `authenticated:true`, `token` (jeton d'accès, ≈ 35 min), `expiry` (epoch), `rcw_id` (identifiant du compte) et des données personnelles | **État de la session** ; source du Bearer pour `api.auchan.fr` | ✅ |
+| GET | `/auth/force-refresh` | – | oui | 2xx ; 401 si la session est perdue | Renouvelle le jeton d'accès **et** le cookie `connect.sid` (24 h, glissant) : **entretien de session** de l'intégration | ✅ |
+| GET | `/auth/login/{redirect}` (ex. `/auth/login/2F`) | – ; retour : `auth_callback=1&state&session_state&code` | non | 302 vers Keycloak `…/protocol/openid-connect/auth?client_id=lark-crest&state…&redirect_uri=…&scope=openid&response_type=code` (pas de PKCE) | Lance l'OIDC, puis consomme le code au retour (voir §10) | ✅ |
+| GET | `/auth/silent-check-sso` | – | cookies Keycloak de `compte.auchan.fr` | HTML (iframe) ; suivi des redirections, crée une session www | Reconnexion silencieuse du POC (§7). **Inutilisable par l'intégration**, qui n'a que les cookies `www` | ✅ (POC) |
 | GET | `/customer/ajax/userinfo` | – | non | `{"loggedIn":false}` | Test « suis-je connecté ? » le plus simple | 🟢 |
 | GET | `/customer/ajax/userinfo-tracking` | – | non | `{"loggedIn":false,"newCustomer":false}` | Idem, avec champs de tracking | 🟢 |
 | POST | `compte.auchan.fr/auth/realms/auchan.fr/login-actions/authenticate?session_code&execution&client_id&tab_id` | form : `username`, `password`, `rememberMe`, `credentialId`, `g-recaptcha-response` | – | 302 | **Connexion. NE PAS automatiser** (reCAPTCHA) : elle se fait à la main | 👁️ (page) |
@@ -163,11 +163,8 @@ Test sur un compte connecté (compte de test, panier vide au départ), en HTTP p
    ligne. Réponse **200**, panier vide, `cart.version` + 1.
 4. Relecture : panier identique au panier de départ.
 
-**Conclusion** : l'écriture groupée est acceptée, en ajout comme en retrait
-(`config.CART_BATCH_UPDATE = True`). Le service panier envoie donc toute une synchro en un appel. Si
-Auchan refuse le lot (`ApiError`), le service **relit le panier**, car un lot a pu passer en partie, puis
-rejoue article par article pour isoler le fautif, en sautant les articles déjà à leur cible (jamais de
-baisse). Non observé : la réponse d'Auchan à un lot qui mélange un article valide et un article refusé.
+**Conclusion** : l'écriture groupée est acceptée, en ajout comme en retrait (`CartApi.update` prend une liste
+d'articles). Non observé : la réponse d'Auchan à un lot qui mélange un article valide et un article refusé.
 
 ### 4.5 Créneaux de retrait
 
@@ -237,7 +234,7 @@ baisse). Non observé : la réponse d'Auchan à un lot qui mélange un article v
 
 ## 5. À capturer une fois connecté (mode capture du POC)
 
-Ouvrir le profil Playwright **connecté** et enregistrer les requêtes `www.auchan.fr` (hors `/xch`, `/asset*`, tracking) et `api.auchan.fr`. Pour chaque point, relever méthode, URL, en-têtes utiles, body et réponse :
+Liste établie pendant le POC (son mode capture, avec un Chrome connecté, a été retiré du dépôt). Enregistrer les requêtes `www.auchan.fr` (hors `/xch`, `/asset*`, tracking) et `api.auchan.fr`. Pour chaque point, relever méthode, URL, en-têtes utiles, body et réponse :
 
 1. **Le jeton.** `GET /auth/user-info` connecté : la réponse contient-elle un `token` ? Forme JWT et `exp` ? Durée de validité ? Effet de `GET /auth/force-refresh` ?
 2. **Panier connecté.** Le site continue-t-il d'utiliser `www /cart` et `/cart/update`, ou passe-t-il à `api /checkout/v1/carts/mine` et `POST /checkout/v1/carts/{id}/items` ? Body exact de `items`. Le cookie `lark-cart` reste-t-il ? Comment le panier anonyme fusionne-t-il au login ?
@@ -277,21 +274,22 @@ Testé sur un vrai compte (drive en retrait), uniquement en **HTTP pur** (httpx)
 | ✅ Chrome dédié sans mot de passe | Copier les cookies Keycloak dans le profil Playwright, puis naviguer vers `/auth/login/2F` : Keycloak renvoie aussitôt vers le site, connecté. |
 | ✅ DataDome | Aucun blocage sur environ 40 requêtes connectées, avec 1,2 à 2,5 s entre deux requêtes. |
 
-Toujours à établir : durée de vie réelle de la session Keycloak « Se souvenir de moi »
-(rejouer `auchan refresh` à J+1, J+7…), routes de créneaux, commandes et favoris (`auchan capture`).
+Cette reconnexion par `silent-check-sso` exige les cookies Keycloak de `compte.auchan.fr` : l'intégration Home
+Assistant ne les a pas (elle ne garde que les cookies `www`) et entretient sa session par `GET /auth/force-refresh`
+(§10). Toujours à établir : durée de vie maximale de la session entretenue ainsi.
 
 ---
 
 ## 8. Routes capturées en navigation connectée (24/11/2026)
 
-Deux captures (`auchan capture`), 436 requêtes, toutes en 200 ou 201, **aucun blocage DataDome**.
+Deux captures réseau faites avec l'outil de capture du POC (retiré depuis), 436 requêtes, toutes en 200 ou 201, **aucun blocage DataDome**.
 Jetons et clés étaient masqués dans les fichiers de capture. Rien de personnel n'est repris ici.
 
 ### Créneaux
 
 | Besoin | Route | Effet de bord | Notes |
 |---|---|---|---|
-| **Prochain créneau** | `GET /fragment/slot?displayMode=JOURNEY_BUTTON&loading=false` | aucun | Fragment HTML (en-têtes crest), contient « Dès <jour> <heure> ». Idéal pour Home Assistant. ✅ codé (lecture seule) : `AccountApi.next_slot()`, `auchan slots` ; crest `slot-renderer`, seul `displayMode=JOURNEY_BUTTON` est envoyé ; le texte est lu dans `.slot-selector__status`. |
+| **Prochain créneau** | `GET /fragment/slot?displayMode=JOURNEY_BUTTON&loading=false` | aucun | Fragment HTML (en-têtes crest), contient « Dès <jour> <heure> ». Idéal pour Home Assistant. ✅ codé (lecture seule) : `AccountApi.next_slot()`, capteur « Prochain créneau » ; crest `slot-renderer`, seul `displayMode=JOURNEY_BUTTON` est envoyé ; le texte est lu dans `.slot-selector__status`. |
 | Liste des créneaux | `GET /slot/days/21?displayMode&orderUuid&consignmentId` | aucun, mais exige un **brouillon** | HTML ; `orderUuid` et `consignmentId` viennent du brouillon de commande. |
 | Réservations en cours | `GET api…/checkout/v1/slots/reservations` | aucun | Liste (vide sans réservation). |
 | Réserver | `PUT api…/checkout/v1/orders/{orderId}/delivery/{consignmentId}/slots/reservation` | **réserve** | Vu dans le JS, **volontairement non testé**. |
@@ -311,7 +309,7 @@ Gravitee est publique, servie par la configuration du site : ne jamais la coder 
 
 > Constat : entrer dans le checkout crée un **brouillon de commande** (`DRAFT`) côté Auchan.
 > Il ne déclenche aucun paiement et ne réserve aucun créneau, mais c'est un effet de bord.
-> Dans l'API du POC, tout ce qui crée un brouillon doit être une action explicite, jamais une lecture.
+> Tout ce qui crée un brouillon doit être une action explicite, jamais une lecture : l'intégration n'en fait aucun.
 
 ### Favoris, listes, compte, fidélité
 
@@ -391,8 +389,8 @@ aucune API produit JSON côté www.
 - Compte sans favori (aucune commande passée, cas du compte `dev`, relevé le 27/11/2026) : la page
   fait toujours ~150 Ko, avec `.wishlist__content` (« L'option gain de temps ! … Ils s'ajoutent
   automatiquement au fur et à mesure de vos commandes. Commencer mes achats ») et **aucun**
-  `.wishlist-list__container`. `parse_favorites_page` n'y lit une liste vide que sur ce marqueur
-  positif, sans `.js-favoriteLazy` ni vignette produit ; tout autre cas sans rayon → `SchemaChanged`.
+  `.wishlist-list__container`. Ce marqueur positif distingue un compte sans favori d'une page dont la
+  structure aurait changé.
 
 ### Fidélité (Waaoh!)
 
@@ -402,8 +400,8 @@ aucune API produit JSON côté www.
 | `GET /loyalty/async/account/menu-inner?cacheBuster=<ts>` | crest `loyalty-renderer` | Cagnotte (version courte) |
 | `GET /fidelite/accueil` | – | Échéance (« Jusqu'au … »), bons (`.vouchers-summary` : nombre à activer, économie possible), défis (`.challenges-card` : cagnotte défis, progression « n / m », date de fin) |
 
-> La page fidélité contient aussi des actions (supprimer ou changer de carte) : le POC ne fait
-> que lire.
+> La page fidélité contient aussi des actions (supprimer ou changer de carte) : l'intégration ne
+> fait que lire.
 
 ### Panier brut
 
@@ -414,95 +412,29 @@ La réponse de `GET /cart` (`cart.items[].product`) contient pour chaque ligne :
 
 ---
 
-## 10. API locale (`auchan serve`)
+---
 
-L'API de ce dépôt, **au-dessus** des routes ci-dessus : FastAPI, `127.0.0.1:8765` par défaut (toute
-autre adresse exige `--allow-lan`), un seul worker. Lancement, variables d'environnement et exemples
-`curl` : voir le README. Schéma interactif : `GET /docs` et `GET /openapi.json` (publics, schéma
-seulement).
+## 10. Connexion par adresse collée (« response_mode=fragment »), essai réel du 30/11/2026
 
-- Préfixe `/v1`. `Authorization: Bearer <jeton>` exigé partout sauf `GET /v1/health` (jetons de
-  `AUCHAN_API_TOKENS`, 32 caractères au moins, comparés à temps constant).
-- Une seule requête à la fois vers Auchan : lectures et tâches passent par la même passerelle
-  (`worker.py`) et le même verrou. Entre processus (CLI lancée à côté du serveur), chaque envoi prend
-  aussi le verrou du profil `state/<profil>.lock` (`fcntl.flock`, `0600`), qui garde l'heure du dernier
-  envoi : le délai de 0,8 à 1,5 s vaut pour tous les processus.
-- Une lecture attend le verrou de la passerelle au plus 2 s (`READ_LOCK_TIMEOUT`) : au-delà (longue
-  synchro), cache périmé (`stale: true`) ou `503 busy`. `GET /v1/health?check=1` n'attend pas : il
-  renvoie l'état courant si le verrou est occupé.
-- Montants en centimes. Corps reçus stricts : un champ inconnu → `422`.
-- Journal d'accès : méthode, **gabarit** de route (`/v1/mappings/{label}`, `<inconnue>` hors route),
-  statut ; jamais le chemin brut, la chaîne de requête ni l'adresse du client.
+Parcours de l'écran de configuration de l'intégration, sans mot de passe dans Home Assistant (compte `dev`, une
+première fois en HTTP pur puis de bout en bout dans une instance HA de développement) :
 
-### Routes
+1. Session HTTP **neuve** : `GET /auth/login/2F` → 302 vers
+   `compte.auchan.fr/auth/realms/auchan.fr/protocol/openid-connect/auth?client_id=lark-crest&state=…&redirect_uri=https://www.auchan.fr/auth/login/2F?auth_callback=1&scope=openid&response_type=code`.
+   On garde les cookies de cette session : le `state` est lié à son `connect.sid`.
+2. On montre cette URL **avec `&response_mode=fragment` ajouté**. L'utilisateur l'ouvre dans son navigateur et se
+   connecte (reCAPTCHA, code par e-mail éventuel, « Se souvenir de moi »). Déjà connecté (SSO Keycloak) : retour
+   immédiat, sans captcha.
+3. Keycloak renvoie vers `https://www.auchan.fr/…#state=…&session_state=…&code=…`. Le fragment n'est **jamais**
+   envoyé au serveur : le site ne consomme pas le code.
+4. L'utilisateur colle cette adresse ; on rejoue `GET /auth/login/2F?auth_callback=1&state=…&session_state=…&code=…`
+   **avec la session du point 1** → 302 ; puis `GET /auth/user-info` → `authenticated: true`.
 
-| Méthode et chemin | Corps / paramètres | Réponse | Appels à Auchan |
-|---|---|---|---|
-| `GET /v1/health` | `?check=1` (facultatif) | 200 `{state, last_success}` ; `state` = `ok`, `waiting_human` ou `blocked` | aucun ; avec `check=1`, vérifie la session (au plus une fois par minute) |
-| `GET /v1/products/search` | `q` (2 à 100 caractères) | 200 `{query, products[], stale, cached_at}` | `/recherche`, cache 10 min |
-| `GET /v1/products/{ref}` | `ref` = `C` + chiffres | 200 fiche complète ; 404 si inconnue | `/pr-{ref}`, cache 1 h |
-| `GET /v1/cart` | – | 200 `{cart_id, version, total_cents, lines[]}` | `/cart`, cache 1 min, vidé à la fin de chaque tâche d'écriture |
-| `GET /v1/favorites` | – | 200 `{shelves[]}` | favoris + fragments, cache 1 h |
-| `GET /v1/loyalty` | – | 200 cagnotte, bons, défis ; n° de carte masqué seulement | 2 pages, cache 1 h |
-| `GET /v1/slots/next` | – | 200 `{slot: {text, starts_at} \| null}` | `/fragment/slot`, cache 15 min ; **lecture seule** |
-| `PUT /v1/cart/items/{productId}` | `{offer_id, quantity, force?}` ; `quantity` = cible, 0 = retirer ; > 12 exige `force`, > 99 refusé même avec `force` (422 `limit_exceeded`) | **202** `{job_id, status}` + `Location` ; 422 si plafond | par la tâche : panier relu puis `/cart/update` |
-| `POST /v1/cart/sync` | `{items: [{label, quantity?}]}` (1 à 100 articles, libellé ≤ 80 caractères) | **202** `{job_id, status}` + `Location` | par la tâche : panier lu une fois, un `/cart/update` groupé, puis au plus 10 recherches de candidats |
-| `GET /v1/jobs/{id}` | – | 200 `{id, kind, status, result, error, created_at, updated_at, attempts}` ; 404 | aucun (SQLite) |
-| `GET /v1/mappings` | – | 200 liste `{key, product_ref, product_id, offer_id, name, default_qty, unit_price_cents, stale}` | aucun |
-| `PUT /v1/mappings/{label}` | un candidat tel quel (`product_ref?`, `product_id`, `offer_id`, `name`, `unit_price_cents?`, `source?`) + `default_qty` (1 à 12) | 200 la correspondance (clé = libellé normalisé) | aucun |
-| `DELETE /v1/mappings/{label}` | – | 204 ; 404 si inconnue | aucun |
-
-`PUT /cart/items` et `POST /cart/sync` acceptent l'en-tête `Idempotency-Key` (1 à 100 caractères) :
-même clé et même corps → la même tâche ; autre corps → `409`. Clés et tâches terminées purgées après
-7 jours.
-
-**États d'une tâche** : `queued` → `running` → `done` | `needs_choice` (terminée, au moins un article
-à choisir) | `blocked` (DataDome) | `failed`. Suivre la tâche jusqu'à l'un de ces quatre états
-finaux. Session expirée : la passerelle passe en `waiting_human` (visible sur `/v1/health`) et la
-tâche reste `queued` jusqu'à une session valide ; aucune tâche ne prend l'état `waiting_human`.
-Erreur passagère (session refusée, réseau) : retour en `queued`, trois essais au plus, puis `failed`.
-Arrêt du serveur en pleine tâche : plus aucun envoi, la tâche repasse `queued` sans consommer d'essai ;
-au démarrage, une tâche restée `running` repasse aussi `queued`. Le champ `error` est un texte écrit
-par nous (statut HTTP, chemin, code métier), jamais un extrait de réponse d'Auchan.
-
-**Statuts d'un article de synchro** (`result.items[]` : `label`, `key`, `status`, `product_id`,
-`name`, `before`, `after`, `reason`, `candidates`) : `updated`, `unchanged`, `needs_choice`
-(3 à 5 candidats, favoris puis recherche ; au-delà de 10 articles à chercher, `candidates: []` et
-`reason: "candidats_non_cherches"` ; une recherche en échec donne `candidates: []` sans faire échouer
-la tâche), `refused` (plafond par ligne, montant maximal
-`AUCHAN_MAX_CART_CENTS`, `prix_inconnu`), `unavailable` (refusé par Auchan ; correspondance gardée,
-marquée `stale`). La synchro ne baisse jamais une quantité et ne retire jamais une ligne.
-
-### Erreurs
-
-Corps toujours `{"error": "<code>", "detail": "<texte>"}`, jamais le corps d'une réponse d'Auchan ni
-une trace.
-
-| HTTP | `error` | Cas |
-|---|---|---|
-| 401 | `unauthorized` | jeton absent ou faux |
-| 404 | `not_found` | route, tâche, correspondance ou produit inconnu |
-| 405 | `method_not_allowed` | méthode non prévue |
-| 409 | `idempotency_conflict` | `Idempotency-Key` réutilisée avec un autre corps |
-| 422 | `invalid` | entrée invalide (emplacement et message seulement, jamais la valeur reçue) |
-| 422 | `limit_exceeded` | plafond de quantité par ligne : > 12 sans `force`, > 99 même avec `force` |
-| 502 | `upstream` | erreur HTTP d'Auchan, page inattendue (`SchemaChanged`) |
-| 503 | `waiting_human` | session expirée (`Retry-After: 300`) |
-| 503 | `blocked` | blocage DataDome persistant (`Retry-After: 3600`) ; levé par `auchan unblock` (profil : `--profile` > `AUCHAN_API_PROFILE` > `default`) puis redémarrage ; d'ici là, les commandes réseau de la CLI refusent aussi de partir (code 3) |
-| 503 | `network` | Auchan injoignable (`Retry-After: 30`) |
-| 503 | `busy` | passerelle occupée plus de 2 s par une tâche (`Retry-After: 5`) |
-| 500 | `internal` | erreur interne ; journal : type d'exception et gabarit de route, sans trace |
-
-En `503`, les lectures servent le cache s'il existe, avec `stale: true`.
-
-**Aucune route** de commande, de paiement, de checkout ni de réservation de créneau (vérifié par un
-test sur les routes de l'application et sur `/openapi.json`).
-
-### Essai réel (27/11/2026, compte `dev`)
-
-`health` → `ok` ; `GET /docs` → 200 ; `GET /v1/cart` sans jeton → 401 ; recherche « lait » → 29
-produits ; `PUT /cart/items` (lait ×1) → 202 puis `done` ; même `Idempotency-Key` → même tâche, autre
-corps → 409 ; `sync` [« lait », « Pâtes »] → `needs_choice` (5 candidats chacun) ; `PUT /mappings/lait`
-→ 200 ; `sync` [« Lait » ×2, « pâtes »] → `lait` `updated` 1 → 2, `pates` `needs_choice` ; `sync`
-[« lait » ×2] → `unchanged`, tâche `done` ; retrait (`quantity: 0`) et `DELETE /mappings/lait` → panier
-vide. Aucun 403 DataDome.
+Constats :
+- Le **code expire en moins de 75 s** (refusé à 75 s, retour `accessDenied=1`). Essai dans HA : adresse soumise
+  12 s après la création du lien, entrée créée.
+- Un `state` qui ne correspond pas à la session (autre lien, lien plus ancien) est refusé : il faut un nouveau lien.
+- Un `error=` dans le retour (connexion refusée ou annulée) : refus, nouveau lien.
+- À garder pour la suite : les cookies `www.auchan.fr` (`connect.sid`, `GCLB`, `datadome`) et le User-Agent. Le
+  jeton de `/auth/user-info` dure ≈ 35 min ; `connect.sid` 24 h ; `GET /auth/force-refresh` renouvelle les deux.
+  Sans entretien, la session meurt au bout de 24 h. Durée maximale côté Keycloak : inconnue.

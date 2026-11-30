@@ -1,0 +1,12 @@
+{
+  "domain": "auchan_drive",
+  "name": "Auchan Drive",
+  "codeowners": ["@Ekyoz"],
+  "config_flow": true,
+  "documentation": "https://github.com/Coxyz/AuchanDriveBridge",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Coxyz/AuchanDriveBridge/issues",
+  "requirements": ["beautifulsoup4>=4.12"],
+  "version": "0.1.0"
+}

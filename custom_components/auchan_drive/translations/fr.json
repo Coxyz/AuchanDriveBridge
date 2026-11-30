@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connexion à Auchan Drive",
+        "description": "Home Assistant va te donner un lien de connexion Auchan. Le code obtenu à la fin ne vaut qu'une minute : valide quand tu es prêt à te connecter."
+      },
+      "reauth_confirm": {
+        "title": "Reconnexion à Auchan Drive",
+        "description": "La session Auchan a expiré. Valide pour obtenir un lien de connexion."
+      },
+      "paste": {
+        "description": "1. Ouvre [la page de connexion Auchan]({url}) dans ton navigateur.\n2. Connecte-toi en cochant « Se souvenir de moi ».\n3. Tu arrives sur une page Auchan : copie son adresse (la barre d'adresse du navigateur) et colle-la ci-dessous **dans la minute**.\n\nSi le message dit que le code a expiré, clique sur le nouveau lien : tu seras connecté directement.",
+        "data": {
+          "url": "Adresse de la page Auchan"
+        },
+        "data_description": {
+          "url": "L'adresse complète de la page www.auchan.fr affichée juste après la connexion."
+        },
+        "title": "Connexion à Auchan Drive"
+      }
+    },
+    "error": {
+      "adresse_invalide": "Adresse invalide : colle l'adresse complète de la page www.auchan.fr affichée après la connexion. Un nouveau lien est prêt ci-dessus.",
+      "lien_different": "Cette adresse ne vient pas du dernier lien. Utilise le nouveau lien ci-dessus.",
+      "code_expire": "Le code a expiré (il ne vaut qu'une minute). Clique sur le nouveau lien ci-dessus : tu seras connecté directement, puis colle vite la nouvelle adresse.",
+      "refuse": "Auchan a refusé la connexion. Réessaie avec le nouveau lien ci-dessus.",
+      "cannot_connect": "Impossible de joindre Auchan. Vérifie la connexion à Internet puis réessaie.",
+      "unknown": "Erreur inattendue. Réessaie."
+    },
+    "abort": {
+      "already_configured": "Ce compte Auchan est déjà configuré : sa session a été renouvelée.",
+      "wrong_account": "Ce n'est pas le même compte Auchan : reconnecte-toi avec le compte de cette intégration.",
+      "reauth_successful": "Connexion à Auchan renouvelée.",
+      "blocked": "Auchan a bloqué la connexion automatique ; ouvre auchan.fr dans ton navigateur, puis recommence l'ajout.",
+      "cannot_connect": "Impossible de joindre Auchan. Vérifie la connexion à Internet puis réessaie.",
+      "unknown": "Erreur inattendue. Réessaie plus tard.",
+      "already_in_progress": "Une configuration de ce compte Auchan est déjà en cours."
+    }
+  },
+  "exceptions": {
+    "blocked": {
+      "message": "Auchan bloque les requêtes automatiques : ouvre auchan.fr dans ton navigateur, puis valide le problème « Auchan Drive » dans Paramètres > Réparations."
+    },
+    "quantite_invalide": {
+      "message": "Quantité illisible : termine le texte par « ×N », N entre 0 et {max} (×0 retire l'article)."
+    },
+    "quantite_trop_grande": {
+      "message": "Quantité {quantite} refusée : au plus {max} par article."
+    },
+    "session_expiree": {
+      "message": "Session Auchan expirée : reconnecte-toi (Paramètres > Appareils et services), puis réessaie."
+    },
+    "bloque": {
+      "message": "Auchan bloque les requêtes automatiques : ouvre auchan.fr dans ton navigateur, puis valide le problème « Auchan Drive » dans Paramètres > Réparations."
+    },
+    "echec_panier": {
+      "message": "Le panier Auchan n'a pas pu être modifié. Réessaie plus tard."
+    },
+    "injoignable": {
+      "message": "Auchan est injoignable pour le moment."
+    },
+    "erreur_auchan": {
+      "message": "Auchan a répondu par une erreur."
+    },
+    "reponse_inattendue": {
+      "message": "La réponse d'Auchan n'a pas la forme attendue (le site a peut-être changé)."
+    },
+    "erreur_inattendue": {
+      "message": "Erreur inattendue en lisant Auchan."
+    },
+    "article_indisponible": {
+      "message": "Cet article n'est pas disponible dans ton drive Auchan."
+    },
+    "quantite_max_auchan": {
+      "message": "Quantité maximale d'Auchan atteinte pour cet article."
+    },
+    "aucun_drive": {
+      "message": "Aucun drive choisi sur le compte Auchan : choisis-en un sur auchan.fr, puis réessaie."
+    }
+  },
+  "issues": {
+    "datadome": {
+      "title": "Auchan Drive : Auchan bloque les requêtes de Home Assistant",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Débloquer Auchan Drive",
+            "description": "La protection anti-robots d'Auchan (DataDome) a bloqué les requêtes de Home Assistant : l'intégration a cessé de les interroger. Ouvre auchan.fr dans ton navigateur, puis clique sur Valider pour relancer l'intégration."
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cagnotte": {
+        "name": "Cagnotte"
+      },
+      "prochain_creneau": {
+        "name": "Prochain créneau"
+      },
+      "total_panier": {
+        "name": "Total du panier"
+      },
+      "articles_panier": {
+        "name": "Articles dans le panier"
+      }
+    },
+    "binary_sensor": {
+      "session": {
+        "name": "Session Auchan"
+      }
+    },
+    "todo": {
+      "panier": {
+        "name": "Panier Auchan"
+      }
+    }
+  }
+}

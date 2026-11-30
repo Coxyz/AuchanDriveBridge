@@ -1,24 +1,16 @@
 [project]
-name = "auchan-drive-bridge"
+# Projet de développement (tests, lint) de l'intégration Home Assistant `custom_components/auchan_drive`.
+# Rien n'est publié sur PyPI : HACS installe le dossier de l'intégration.
+name = "auchan-drive"
 version = "0.1.0"
-description = "API personnelle non officielle pour Auchan Drive : recherche, panier et créneaux en HTTP pur, après une connexion manuelle unique dans Chrome."
+description = "Intégration Home Assistant non officielle pour Auchan Drive : panier, cagnotte et prochain créneau."
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.12"
+# Imposé par Home Assistant 2026.10.4, épinglé par pytest-homeassistant-custom-component 0.13.375.
+requires-python = ">=3.14.2"
 dependencies = [
-    "httpx>=0.28",
+    "httpx",
     "beautifulsoup4>=4.12",
-    # Épinglé à la série installée : `tests/api/conftest.py::flat_routes` dépend de l'organisation
-    # interne des routeurs inclus (`_IncludedRouter`) de FastAPI 0.165 ; à revérifier à chaque montée.
-    "fastapi>=0.165,<0.166",
-    "uvicorn>=0.32",
-]
-
-[project.optional-dependencies]
-# Outils réservés au Mac de bureau : Chrome piloté (login, capture) et import des cookies Chrome.
-desktop = [
-    "playwright>=1.50",
-    "cryptography>=50.0.2",
 ]
 
 [dependency-groups]
@@ -26,37 +18,21 @@ dev = [
     "pytest>=8",
     "respx>=0.21",
     "ruff>=0.8",
+    # Dernière version publiée ; elle épingle homeassistant==2026.10.4 (aucune version pour 2026.11 au 30/11/2026).
+    "pytest-homeassistant-custom-component==0.13.375",
 ]
 
-[project.scripts]
-auchan = "auchan_drive.cli.main:main"
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["auchan_drive"]
+[tool.uv]
+package = false
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-# Lignes longues existantes, exemptées fichier par fichier (pas de `ruff format`, pour garder un diff lisible).
-[tool.ruff.lint.per-file-ignores]
-"auchan_drive/auchan/account.py" = ["E501"]  # 1 ligne
-"auchan_drive/auchan/parsing/product.py" = ["E501"]  # 1 ligne
-"auchan_drive/auchan/transport.py" = ["E501"]  # 1 ligne
-"auchan_drive/cli/**" = ["E501"]  # 8 lignes
-"auchan_drive/desktop/browser.py" = ["E501"]  # 6 lignes
-"auchan_drive/desktop/routes.py" = ["E501"]  # 1 ligne
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
 markers = ["rythme_reel: garde le vrai délai entre requêtes (Pacer.wait n'est pas neutralisé)"]
-# Starlette 1.x annonce le remplacement de httpx par httpx2 dans son TestClient : pas de nouvelle
-# dépendance pour autant (contrainte du projet), l'avertissement est ignoré.
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from auchan_drive.auchan.transport import Pacer
+from custom_components.auchan_drive.core.transport import Pacer
 from tests.fakes import mock_site  # noqa: F401  (fixture partagée)
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"

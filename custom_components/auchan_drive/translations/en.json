@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to Auchan Drive",
+        "description": "Home Assistant will give you an Auchan sign-in link. The code you get at the end is only valid for one minute: submit when you are ready to sign in."
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Auchan Drive again",
+        "description": "The Auchan session has expired. Submit to get a sign-in link."
+      },
+      "paste": {
+        "description": "1. Open [the Auchan sign-in page]({url}) in your browser.\n2. Sign in, ticking « Se souvenir de moi » (Remember me).\n3. You land on an Auchan page: copy its address (the browser's address bar) and paste it below **within one minute**.\n\nIf the message says the code has expired, click the new link: you will be signed in directly.",
+        "data": {
+          "url": "Address of the Auchan page"
+        },
+        "data_description": {
+          "url": "The full address of the www.auchan.fr page shown right after signing in."
+        },
+        "title": "Sign in to Auchan Drive"
+      }
+    },
+    "error": {
+      "adresse_invalide": "Invalid address: paste the full address of the www.auchan.fr page shown after signing in. A new link is ready above.",
+      "lien_different": "This address does not come from the latest link. Use the new link above.",
+      "code_expire": "The code has expired (it is only valid for one minute). Click the new link above: you will be signed in directly, then quickly paste the new address.",
+      "refuse": "Auchan refused the sign-in. Try again with the new link above.",
+      "cannot_connect": "Unable to reach Auchan. Check the Internet connection, then try again.",
+      "unknown": "Unexpected error. Try again."
+    },
+    "abort": {
+      "already_configured": "This Auchan account is already configured: its session has been renewed.",
+      "wrong_account": "This is not the same Auchan account: sign in with this integration's account.",
+      "reauth_successful": "Auchan sign-in renewed.",
+      "blocked": "Auchan blocked the automated sign-in; open auchan.fr in your browser, then try again.",
+      "cannot_connect": "Unable to reach Auchan. Check the Internet connection, then try again.",
+      "unknown": "Unexpected error. Try again later.",
+      "already_in_progress": "A configuration of this Auchan account is already in progress."
+    }
+  },
+  "exceptions": {
+    "blocked": {
+      "message": "Auchan is blocking automated requests: open auchan.fr in your browser, then submit the « Auchan Drive » issue in Settings > Repairs."
+    },
+    "quantite_invalide": {
+      "message": "Unreadable quantity: end the text with « ×N », N between 0 and {max} (×0 removes the item)."
+    },
+    "quantite_trop_grande": {
+      "message": "Quantity {quantite} refused: at most {max} per item."
+    },
+    "session_expiree": {
+      "message": "The Auchan session has expired: sign in again (Settings > Devices & services), then retry."
+    },
+    "bloque": {
+      "message": "Auchan is blocking automated requests: open auchan.fr in your browser, then submit the « Auchan Drive » issue in Settings > Repairs."
+    },
+    "echec_panier": {
+      "message": "The Auchan cart could not be changed. Try again later."
+    },
+    "injoignable": {
+      "message": "Auchan cannot be reached right now."
+    },
+    "erreur_auchan": {
+      "message": "Auchan answered with an error."
+    },
+    "reponse_inattendue": {
+      "message": "Auchan's response does not have the expected shape (the site may have changed)."
+    },
+    "erreur_inattendue": {
+      "message": "Unexpected error while reading Auchan."
+    },
+    "article_indisponible": {
+      "message": "This item is not available at your Auchan drive."
+    },
+    "quantite_max_auchan": {
+      "message": "Auchan's maximum quantity for this item has been reached."
+    },
+    "aucun_drive": {
+      "message": "No drive is selected on the Auchan account: choose one on auchan.fr, then retry."
+    }
+  },
+  "issues": {
+    "datadome": {
+      "title": "Auchan Drive: Auchan is blocking Home Assistant's requests",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unblock Auchan Drive",
+            "description": "Auchan's anti-bot protection (DataDome) blocked Home Assistant's requests, so the integration stopped polling. Open auchan.fr in your browser, then click Submit to restart the integration."
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cagnotte": {
+        "name": "Loyalty balance"
+      },
+      "prochain_creneau": {
+        "name": "Next slot"
+      },
+      "total_panier": {
+        "name": "Cart total"
+      },
+      "articles_panier": {
+        "name": "Cart items"
+      }
+    },
+    "binary_sensor": {
+      "session": {
+        "name": "Auchan session"
+      }
+    },
+    "todo": {
+      "panier": {
+        "name": "Auchan cart"
+      }
+    }
+  }
+}
