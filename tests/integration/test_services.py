@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.auchan_drive.const import DOMAIN
+from custom_components.auchan_drive.const import DOMAIN, OPT_FAVORITES_LIST
 from custom_components.auchan_drive.core.cart_service import current_quantity
 from custom_components.auchan_drive.core.errors import (
     ApiError,
@@ -30,6 +30,7 @@ from custom_components.auchan_drive.core.errors import (
 )
 from custom_components.auchan_drive.core.models import Money, Product, UpdateResult
 from custom_components.auchan_drive.core.parsing import parse_cart, parse_search
+from custom_components.auchan_drive.core.parsing.lists import parse_list_products
 
 from .test_coordinator import URL_SECRETE, _charge, _charge_ok, _entree, _flux_reauth
 
@@ -189,6 +190,7 @@ async def test_rechercher_forme_de_la_reponse(hass: HomeAssistant, auchan, resul
         "prix_mesure": "1,14€ / l",
         "disponible": True,
         "image": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=160&format=jpg",
+        "favori": False,  # sans liste de favoris réglée
     }
 
 
@@ -212,6 +214,7 @@ async def test_rechercher_garde_les_indisponibles(hass: HomeAssistant, auchan):
         "prix_mesure": None,
         "disponible": False,
         "image": None,
+        "favori": False,
     }
     assert produits[1]["prix"] == 1.29
     assert produits[1]["offer_id"] is None
@@ -614,3 +617,89 @@ async def test_rechercher_limite_par_entree(hass: HomeAssistant, auchan, resulta
             await _rechercher(hass, f"produit {i}", config_entry_id=premiere_id)
         # L'autre compte a son propre compte de recherches.
         await _rechercher(hass, "produit 7", config_entry_id=seconde.entry_id)
+
+
+# --- favoris en tête ------------------------------------------------------------------------------------------------
+
+FAVORIS = "00000000-0000-4000-8000-000000000001"
+LAIT_FAVORI = "eaa42e9f-3dd0-43be-89ad-2f0895517f20"  # dans les favoris ET dans les résultats du site (10e)
+
+
+@pytest.fixture
+def favoris(auchan):
+    auchan.results["list_products"] = parse_list_products((FIXTURES / "list_favoris.html").read_text(encoding="utf-8"))
+    return auchan.results["list_products"]
+
+
+async def _charge_avec_favoris(hass: HomeAssistant):
+    entry = _entree(hass, options={OPT_FAVORITES_LIST: FAVORIS})
+    await _charge(hass, entry)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    return entry
+
+
+async def test_rechercher_favoris_en_tete(hass: HomeAssistant, auchan, resultats, favoris):
+    await _charge_avec_favoris(hass)
+
+    produits = (await _rechercher(hass, "lait"))["produits"]
+
+    assert produits[0]["product_id"] == LAIT_FAVORI
+    assert produits[0]["favori"] is True
+    assert produits[0]["nom"] == "CULTIVONS LE BON Lait demi-écrémé UHT"
+    assert all(p["favori"] is False for p in produits[1:])
+    # Puis les résultats du site, dans leur ordre, sans le favori déjà montré ; 10 au plus.
+    ids = [p["product_id"] for p in produits]
+    assert len(ids) == len(set(ids)) == 10
+    assert ids[1:] == [p.product_id for p in resultats[:10] if p.product_id != LAIT_FAVORI][:9]
+    # Mêmes champs qu'avant, plus `favori`.
+    assert (
+        set(produits[0])
+        == set(produits[1])
+        == {
+            "product_id",
+            "offer_id",
+            "reference",
+            "nom",
+            "marque",
+            "conditionnement",
+            "prix",
+            "prix_mesure",
+            "disponible",
+            "image",
+            "favori",
+        }
+    )
+
+
+async def test_rechercher_favoris_sans_requete_de_plus(hass: HomeAssistant, auchan, resultats, favoris):
+    await _charge_avec_favoris(hass)
+    avant = list(auchan.calls)
+    maintenant = [1000.0]
+
+    with patch(f"{SERVICES}.time.monotonic", side_effect=lambda: maintenant[0]):
+        premiere = await _rechercher(hass, "lait")
+        maintenant[0] += 10
+        seconde = await _rechercher(hass, "Lait")  # du cache : favoris toujours en tête
+
+    assert auchan.calls == [*avant, "search"]  # une seule recherche, aucune lecture des favoris
+    assert seconde == premiere
+    assert seconde["produits"][0]["favori"] is True
+
+
+async def test_rechercher_favoris_a_jour_avec_le_cache(hass: HomeAssistant, auchan, resultats, favoris):
+    entry = await _charge_avec_favoris(hass)
+    await _rechercher(hass, "lait")
+
+    entry.runtime_data.favorites.async_set_updated_data([])
+    produits = (await _rechercher(hass, "lait"))["produits"]
+
+    assert not any(p["favori"] for p in produits)
+    assert produits[9]["product_id"] == LAIT_FAVORI  # de nouveau à sa place dans les résultats du site
+
+
+async def test_rechercher_favori_hors_resultats_du_site(hass: HomeAssistant, auchan, favoris):
+    await _charge_avec_favoris(hass)
+
+    produits = (await _rechercher(hass, "beurre"))["produits"]  # le site ne renvoie rien
+
+    assert [(p["nom"], p["favori"]) for p in produits] == [("Beurre de Normandie doux", True)]

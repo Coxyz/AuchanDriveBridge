@@ -61,3 +61,16 @@ async def test_diagnostics_entree_non_chargee(hass: HomeAssistant, auchan):
     assert diag["options"]["blocked"]
     assert diag["coordinateurs"] == {}
     assert diag["entree"]["cookies"] == "**REDACTED**"
+
+
+async def test_diagnostics_reglages_masques(hass: HomeAssistant, auchan):
+    entry = _entree(hass, options={"liste_courses": "todo.courses_maison", "liste_favoris": "id-de-liste-du-compte"})
+    await _charge(hass, entry)
+
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    texte = json.dumps(diag, default=str)
+
+    assert "courses_maison" not in texte
+    assert "id-de-liste-du-compte" not in texte
+    assert diag["options"] == {"liste_courses": "**REDACTED**", "liste_favoris": "**REDACTED**"}
+    assert set(diag["coordinateurs"]) == {"panier", "fidelite", "creneau", "favoris"}

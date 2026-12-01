@@ -9,6 +9,8 @@ from __future__ import annotations
 from .account import AccountApi
 from .cart import CartApi
 from .catalog import CatalogApi
+from .lists import ListsApi
+from .orders import OrdersApi
 from .session import SessionApi
 from .transport import HttpTransport
 
@@ -20,3 +22,5 @@ class AuchanClient:
         self.account = AccountApi(transport)
         self.cart = CartApi(transport, self.session)
         self.catalog = CatalogApi(transport)
+        self.lists = ListsApi(transport)
+        self.orders = OrdersApi(transport)

@@ -38,6 +38,31 @@
       "already_in_progress": "A configuration of this Auchan account is already in progress."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shopping list and favourites",
+        "description": "Link a Home Assistant shopping list to the Auchan account's favourites: each item gets its matching favourite products.",
+        "data": {
+          "liste_courses": "Shopping list",
+          "liste_favoris": "Auchan favourites list"
+        },
+        "data_description": {
+          "liste_courses": "To-do list where you write your groceries (optional; without it, nothing is matched).",
+          "liste_favoris": "List of the Auchan account whose products come first (« Favoris » by default)."
+        }
+      }
+    },
+    "error": {
+      "liste_non_modifiable": "This to-do list cannot delete or edit its items: choose another list."
+    },
+    "abort": {
+      "entree_non_chargee": "The integration is not loaded: fix the connection first, then open the settings again.",
+      "listes_illisibles": "The Auchan account's lists could not be read. Try again later.",
+      "session_expiree": "The Auchan session has expired: sign in again (Settings > Devices & services), then retry.",
+      "bloque": "Auchan is blocking automated requests: open auchan.fr in your browser, then submit the « Auchan Drive » issue in Settings > Repairs."
+    }
+  },
   "exceptions": {
     "blocked": {
       "message": "Auchan is blocking automated requests: open auchan.fr in your browser, then submit the « Auchan Drive » issue in Settings > Repairs."
@@ -98,6 +123,18 @@
     },
     "trop_de_recherches": {
       "message": "Too many searches: at most {max} per minute. Try again in a moment."
+    },
+    "listes_illisibles": {
+      "message": "The Auchan account's lists could not be read. Try again later."
+    },
+    "liste_indisponible": {
+      "message": "Shopping list not set or unavailable: choose it in the Auchan Drive options, then try again."
+    },
+    "article_introuvable": {
+      "message": "This item is no longer on the shopping list."
+    },
+    "choix_necessaire": {
+      "message": "No sure product for this item: pick one from the search."
     }
   },
   "issues": {
@@ -126,6 +163,9 @@
       },
       "articles_panier": {
         "name": "Cart items"
+      },
+      "correspondances": {
+        "name": "Shopping list matches"
       }
     },
     "binary_sensor": {
@@ -142,7 +182,7 @@
   "services": {
     "rechercher": {
       "name": "Search for a product",
-      "description": "Searches the account's Auchan drive (at most 10 products, unavailable ones included) and returns their details: identifiers, name, brand, packaging, price, availability and thumbnail.",
+      "description": "Searches the account's Auchan drive (at most 10 products, unavailable ones included; favourites matching the text first, marked « favori ») and returns their details: identifiers, name, brand, packaging, price, availability and thumbnail.",
       "fields": {
         "config_entry_id": {
           "name": "Account",
@@ -177,6 +217,28 @@
         "quantite_actuelle": {
           "name": "Current quantity",
           "description": "Quantity you believe is in the cart (0 if the product is not there). If the cart has another one, nothing is written: it changed elsewhere."
+        }
+      }
+    },
+    "envoyer": {
+      "name": "Send to cart",
+      "description": "Puts a shopping list item in the Auchan cart (quantity 1, or the one already in the cart), remembers the product chosen for this label and checks the item off. Without a product, sends the favorite suggested by the \"Matches\" sensor.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Auchan Drive account to use; optional if there is only one."
+        },
+        "uid": {
+          "name": "Item",
+          "description": "Identifier (uid) of the shopping list item."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "Identifier of the chosen product (with the offer); optional: without it, the suggested favorite."
+        },
+        "offer_id": {
+          "name": "Offer",
+          "description": "Identifier of the chosen product's offer (with the product)."
         }
       }
     }

@@ -38,6 +38,31 @@
       "already_in_progress": "Une configuration de ce compte Auchan est déjà en cours."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Liste de courses et favoris",
+        "description": "Relie une liste de courses de Home Assistant aux favoris du compte Auchan : chaque article reçoit ses produits favoris correspondants.",
+        "data": {
+          "liste_courses": "Liste de courses",
+          "liste_favoris": "Liste Auchan des favoris"
+        },
+        "data_description": {
+          "liste_courses": "Liste de tâches où tu notes tes courses (facultative ; sans elle, rien n'est mis en correspondance).",
+          "liste_favoris": "Liste du compte Auchan dont les produits passent en premier (« Favoris » par défaut)."
+        }
+      }
+    },
+    "error": {
+      "liste_non_modifiable": "Cette liste ne sait pas supprimer ou modifier ses articles : choisis-en une autre."
+    },
+    "abort": {
+      "entree_non_chargee": "L'intégration n'est pas chargée : rétablis d'abord la connexion, puis rouvre les réglages.",
+      "listes_illisibles": "Les listes du compte Auchan n'ont pas pu être lues. Réessaie plus tard.",
+      "session_expiree": "Session Auchan expirée : reconnecte-toi (Paramètres > Appareils et services), puis réessaie.",
+      "bloque": "Auchan bloque les requêtes automatiques : ouvre auchan.fr dans ton navigateur, puis valide le problème « Auchan Drive » dans Paramètres > Réparations."
+    }
+  },
   "exceptions": {
     "blocked": {
       "message": "Auchan bloque les requêtes automatiques : ouvre auchan.fr dans ton navigateur, puis valide le problème « Auchan Drive » dans Paramètres > Réparations."
@@ -98,6 +123,18 @@
     },
     "trop_de_recherches": {
       "message": "Trop de recherches : au plus {max} par minute. Réessaie dans un instant."
+    },
+    "listes_illisibles": {
+      "message": "Les listes du compte Auchan n'ont pas pu être lues. Réessaie plus tard."
+    },
+    "liste_indisponible": {
+      "message": "Liste de courses non réglée ou indisponible : choisis-la dans les options d'Auchan Drive, puis réessaie."
+    },
+    "article_introuvable": {
+      "message": "Cet article n'est plus dans la liste de courses."
+    },
+    "choix_necessaire": {
+      "message": "Aucun produit sûr pour cet article : choisis-en un dans la recherche."
     }
   },
   "issues": {
@@ -126,6 +163,9 @@
       },
       "articles_panier": {
         "name": "Articles dans le panier"
+      },
+      "correspondances": {
+        "name": "Correspondances de la liste de courses"
       }
     },
     "binary_sensor": {
@@ -142,7 +182,7 @@
   "services": {
     "rechercher": {
       "name": "Rechercher un produit",
-      "description": "Cherche des produits dans le drive Auchan du compte (10 au plus, indisponibles compris) et renvoie leur fiche : identifiants, nom, marque, conditionnement, prix, disponibilité et vignette.",
+      "description": "Cherche des produits dans le drive Auchan du compte (10 au plus, indisponibles compris ; les favoris correspondant au texte d'abord, marqués « favori ») et renvoie leur fiche : identifiants, nom, marque, conditionnement, prix, disponibilité et vignette.",
       "fields": {
         "config_entry_id": {
           "name": "Compte",
@@ -177,6 +217,28 @@
         "quantite_actuelle": {
           "name": "Quantité actuelle",
           "description": "Quantité que tu crois au panier (0 si le produit n'y est pas). Si le panier en a une autre, rien n'est écrit : il a changé ailleurs."
+        }
+      }
+    },
+    "envoyer": {
+      "name": "Envoyer au panier",
+      "description": "Met un article de la liste de courses dans le panier Auchan (quantité 1, ou celle déjà au panier), retient le produit choisi pour ce libellé et coche l'article. Sans produit, envoie le favori proposé par le capteur « Correspondances ».",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Auchan Drive à utiliser ; facultatif s'il n'y en a qu'un."
+        },
+        "uid": {
+          "name": "Article",
+          "description": "Identifiant (uid) de l'article de la liste de courses."
+        },
+        "product_id": {
+          "name": "Produit",
+          "description": "Identifiant du produit choisi (avec l'offre) ; facultatif : sans lui, le favori proposé."
+        },
+        "offer_id": {
+          "name": "Offre",
+          "description": "Identifiant de l'offre du produit choisi (avec le produit)."
         }
       }
     }

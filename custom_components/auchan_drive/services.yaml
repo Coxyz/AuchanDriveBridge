@@ -41,3 +41,20 @@ regler_quantite:
           max: 99
           step: 1
           mode: box
+
+envoyer:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: auchan_drive
+    uid:
+      required: true
+      selector:
+        text:
+    product_id:
+      selector:
+        text:
+    offer_id:
+      selector:
+        text:

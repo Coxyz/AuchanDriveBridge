@@ -36,7 +36,7 @@ from custom_components.auchan_drive.core.errors import (
     NotAuthenticated,
     SchemaChanged,
 )
-from custom_components.auchan_drive.core.models import Cart, Loyalty, Money, NextSlot, StoreContext
+from custom_components.auchan_drive.core.models import Cart, Loyalty, Money, NextSlot, OrderHistory, StoreContext
 from custom_components.auchan_drive.core.transport import DEFAULT_UA
 
 INIT = "custom_components.auchan_drive"
@@ -123,6 +123,8 @@ def _client(auchan: FauxAuchan, transport: FauxTransport):
         ),
         cart=SimpleNamespace(get=methode("cart", Cart(cart_id="panier", version=1, lines=[], total=Money(0)))),
         catalog=SimpleNamespace(search=methode("search", [])),
+        lists=SimpleNamespace(lists=methode("lists", []), products=methode("list_products", [])),
+        orders=SimpleNamespace(recent=methode("orders", OrderHistory([]))),
     )
 
 
@@ -156,7 +158,8 @@ def _entree(hass: HomeAssistant, options=None) -> MockConfigEntry:
 
 async def _charge(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    # Tâches de l'entrée comprises (recalcul des correspondances, suivi de la liste de courses).
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def _charge_ok(hass: HomeAssistant, auchan: FauxAuchan) -> MockConfigEntry:

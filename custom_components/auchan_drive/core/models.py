@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -104,3 +105,29 @@ class NextSlot:
 
     text: str
     starts_at: str | None
+
+
+@dataclass(frozen=True)
+class ShoppingList:
+    """Liste de courses du compte (« Favoris », …)."""
+
+    list_id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class OrderSummary:
+    """Commande de l'historique : identifiant (`AROM-<n>`), état affiché (« Retirée », « Annulée »…) et date de la
+    commande (référence « Commande n° … du 1 janvier 2026 ») ; None si elle est illisible."""
+
+    order_id: str
+    state: str | None
+    date: datetime.date | None = None
+
+
+@dataclass
+class OrderHistory:
+    """Commandes récentes ; `unknown` : page non reconnue (la liste vide ne veut alors rien dire)."""
+
+    orders: list[OrderSummary]
+    unknown: bool = False

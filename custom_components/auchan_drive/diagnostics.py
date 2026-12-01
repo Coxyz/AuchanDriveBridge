@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
 
-from .const import CONF_COOKIES, CONF_USER_AGENT
+from .const import CONF_COOKIES, CONF_USER_AGENT, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from .coordinator import AuchanConfigEntry
 
 TO_REDACT = {CONF_COOKIES, CONF_USER_AGENT}
+# Identifiant d'une liste du compte et nom de la liste de courses de la maison : masqués aussi.
+OPTIONS_TO_REDACT = {OPT_FAVORITES_LIST, OPT_SHOPPING_LIST}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AuchanConfigEntry) -> dict[str, Any]:
@@ -21,6 +23,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AuchanC
     runtime = getattr(entry, "runtime_data", None)
     coordinateurs: dict[str, Any] = {}
     paires = (("panier", runtime.cart), ("fidelite", runtime.loyalty), ("creneau", runtime.slot)) if runtime else ()
+    if runtime is not None and runtime.favorites is not None:
+        paires = (*paires, ("favoris", runtime.favorites))
     for nom, coordinator in paires:
         coordinateurs[nom] = {
             "derniere_lecture_reussie": coordinator.last_update_success,
@@ -32,6 +36,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AuchanC
     return {
         "etat": entry.state.value,
         "entree": async_redact_data(dict(entry.data), TO_REDACT),
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), OPTIONS_TO_REDACT),
         "coordinateurs": coordinateurs,
     }

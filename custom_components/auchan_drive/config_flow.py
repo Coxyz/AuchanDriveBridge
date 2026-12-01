@@ -12,6 +12,10 @@ Après une erreur, un NOUVEAU lien est proposé (nouvelle session, même rythme 
 obtenu, l'écran d'accueil revient avec l'erreur. Le flux ne reste jamais bloqué. DataDome l'arrête sans autre requête.
 L'adresse collée, le code et les données du compte ne sont jamais journalisés ni stockés : l'entrée ne contient que
 les cookies, le User-Agent et un pseudonyme du compte (`unique_id`, SHA-256 tronqué).
+
+Réglages (options) : liste de courses HA (entité `todo`, facultative ; elle doit savoir supprimer et modifier ses
+articles) et liste Auchan des favoris (parmi les listes du compte, lues à l'ouverture ; « Favoris » proposée d'office au
+premier réglage). Un changement recharge l'entrée.
 """
 
 from __future__ import annotations
@@ -22,21 +26,42 @@ from functools import partial
 from typing import Any
 
 import probatio
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.components.todo import TodoListEntityFeature
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_UNAVAILABLE
 from homeassistant.core import callback
-from homeassistant.helpers.selector import TextSelector
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+)
 
-from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN
+from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
 from .coordinator import shared_pacer
 from .core.auth import LoginError, LoginStart, account_fingerprint, finish_login, start_login
 from .core.errors import DataDomeChallenge, NetworkError
 from .core.transport import DEFAULT_UA, HttpTransport
+from .errors import executer
 
 _LOGGER = logging.getLogger(__name__)
 
 CONF_URL = "url"
 TITLE = "Auchan Drive"
 STEP_PASTE = "paste"
+# Nom de la liste Auchan proposée d'office comme liste des favoris.
+NOM_FAVORIS = "favoris"
 
 PASTE_SCHEMA = probatio.Schema({probatio.Required(CONF_URL): TextSelector()})
 
@@ -53,6 +78,11 @@ class AuchanDriveConfigFlow(ConfigFlow, domain=DOMAIN):
     """Ajout d'un compte Auchan Drive (et ré-authentification)."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> AuchanDriveOptionsFlow:
+        return AuchanDriveOptionsFlow()
 
     def __init__(self) -> None:
         self._transport: HttpTransport | None = None
@@ -179,3 +209,72 @@ class AuchanDriveConfigFlow(ConfigFlow, domain=DOMAIN):
         transport, self._transport, self._start = self._transport, None, None
         if transport is not None:
             self.hass.async_add_executor_job(transport.close)
+
+
+class AuchanDriveOptionsFlow(OptionsFlowWithReload):
+    """Réglages : liste de courses HA et liste Auchan des favoris ; HA recharge l'entrée s'ils changent."""
+
+    def __init__(self) -> None:
+        self._listes: list[SelectOptionDict] = []
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
+        if user_input is not None:
+            if (liste := user_input.get(OPT_SHOPPING_LIST)) and not self._liste_modifiable(liste):
+                return self._formulaire(user_input, {OPT_SHOPPING_LIST: "liste_non_modifiable"})
+            # Les autres options (blocage DataDome) sont gardées ; un champ vidé retire le réglage.
+            options = {k: v for k, v in entry.options.items() if k not in (OPT_SHOPPING_LIST, OPT_FAVORITES_LIST)}
+            for cle in (OPT_SHOPPING_LIST, OPT_FAVORITES_LIST):
+                if user_input.get(cle):
+                    options[cle] = user_input[cle]
+            return self.async_create_entry(data=options)
+
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="entree_non_chargee")
+        try:
+            listes = await executer(self.hass, entry, lambda client: client.lists.lists(), echec="listes_illisibles")
+        except HomeAssistantError as err:
+            cle = err.translation_key
+            return self.async_abort(reason=cle if cle in ("bloque", "session_expiree") else "listes_illisibles")
+        self._listes = [SelectOptionDict(value=liste.list_id, label=liste.name) for liste in listes]
+
+        # Liste réglée, si elle existe encore sur le compte ; sinon, au premier réglage seulement (pas de liste de
+        # courses encore), celle nommée « Favoris » : des favoris retirés exprès ne reviennent pas d'office.
+        ids = {liste.list_id for liste in listes}
+        favoris = entry.options.get(OPT_FAVORITES_LIST)
+        if favoris not in ids:
+            favoris = None
+            if OPT_SHOPPING_LIST not in entry.options:
+                favoris = next(
+                    (liste.list_id for liste in listes if liste.name.strip().casefold() == NOM_FAVORIS), None
+                )
+        return self._formulaire({OPT_SHOPPING_LIST: entry.options.get(OPT_SHOPPING_LIST), OPT_FAVORITES_LIST: favoris})
+
+    def _liste_modifiable(self, entity_id: str) -> bool:
+        """La liste de courses doit savoir supprimer et modifier ses articles (suivi, commande passée).
+
+        Entité absente ou indisponible : acceptée (ses fonctions ne sont pas connues ; l'intégration le supporte).
+        """
+        etat = self.hass.states.get(entity_id)
+        if etat is None or etat.state == STATE_UNAVAILABLE:
+            return True
+        fonctions = etat.attributes.get(ATTR_SUPPORTED_FEATURES) or 0
+        requises = TodoListEntityFeature.DELETE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
+        return fonctions & requises == requises
+
+    def _formulaire(self, suggestions: Mapping[str, Any], errors: dict[str, str] | None = None) -> ConfigFlowResult:
+        schema = probatio.Schema(
+            {
+                probatio.Optional(OPT_SHOPPING_LIST): EntitySelector(EntitySelectorConfig(domain="todo")),
+                probatio.Optional(OPT_FAVORITES_LIST): SelectSelector(
+                    SelectSelectorConfig(options=self._listes, mode=SelectSelectorMode.DROPDOWN)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {k: v for k, v in suggestions.items() if v is not None}
+            ),
+            errors=errors,
+        )

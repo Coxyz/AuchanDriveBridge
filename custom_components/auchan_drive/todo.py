@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from homeassistant.helpers.entity import EntityDescription
 
+from .coordinator import ecriture_ha
 from .core.cart_service import set_quantity
 from .core.limits import MAX_QTY_PER_LINE
 from .core.models import Cart, CartLine
@@ -158,6 +159,8 @@ class CartTodoList(AuchanEntity[Cart], TodoListEntity):
             return resultats[-1].cart  # `changements` n'est pas vide : panier rendu par la dernière écriture
 
         # Après un échec, le panier est relu : une partie des lignes a pu être écrite, la liste suit le panier réel.
-        cart = await executer(hass, entry, job, echec="echec_panier", relire_panier=True)
-        # Panier rendu par la dernière écriture : à la fin du service, la liste le montre déjà, sans lecture de plus.
-        runtime.cart.async_set_updated_data(cart)
+        async with ecriture_ha(runtime):
+            cart = await executer(hass, entry, job, echec="echec_panier", relire_panier=True)
+            # Panier rendu par la dernière écriture : à la fin du service, la liste le montre déjà, sans lecture de
+            # plus.
+            runtime.cart.async_set_updated_data(cart)

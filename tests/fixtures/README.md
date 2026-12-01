@@ -23,6 +23,23 @@ Dans les trois pages de recherche, la clé `apiKey` vaut `FAUX`, et le drive aff
 (`context-header__pos`) est « Auchan Drive Exemple », jamais celui du compte : `test_fixtures_de_recherche_anonymisees`
 le vérifie.
 
+## Pages réduites (listes et commandes, 01/12/2026)
+
+Produites par un script jetable hors dépôt à partir de captures brutes aussitôt supprimées. Chaque page ne garde
+qu'un squelette (`<header>` avec `context-header__pos` = « Auchan Drive Exemple », sans prénom ni clé de suivi)
+et la région utile, sans scripts, commentaires ni `srcset`.
+
+| Fichier | Source | Anonymisation |
+|---|---|---|
+| `list_index.html` | `GET /client/mes-listes-de-courses` (compte `dev`), région `.wishlist` | identifiant de liste → `00000000-0000-4000-8000-000000000001` |
+| `list_favoris.html` | `GET /client/mes-listes-de-courses/{id}` (compte `dev`, liste « Favoris », 9 produits) | même identifiant factice ; notes et avis retirés ; produits, offres et prix (catalogue public) intacts |
+| `orders_vide.html` | `GET /client/mes-commandes` sans commande (compte `dev`), région `.t-orders` | rien de personnel |
+| `orders_liste.html` | `GET /client/mes-commandes` d'un compte avec commandes, région `.t-orders`, **3 commandes** gardées (2 « Retirée », 1 « Annulée ») | numéros `AROM-00000000{1,2,3}` / `10000000{n}`, dates → 01/01/2026, montants → 0,00 €, 1 article, lieu de retrait neutre ou vide, vignettes retirées |
+
+`test_fixtures_listes_et_commandes_anonymisees` le vérifie : drive de l'en-tête, aucun prénom (bouton du compte),
+aucune adresse e-mail, aucune clé `apiKey`, aucun numéro `AROM-` autre que les factices, aucun montant non nul ni
+autre date dans les pages de commandes, identifiant de liste factice.
+
 ## Fixtures SYNTHÉTIQUES (non capturées)
 
 `loyalty_infos_carte.html` et `loyalty_page_carte.html` sont **synthétiques** : le compte jetable n'a

@@ -3,7 +3,9 @@
 Intégration Home Assistant **non officielle** pour Auchan Drive (auchan.fr) : ton panier sous forme de liste
 modifiable, la cagnotte Waaoh!, le prochain créneau de retrait et l'état de la session. Depuis la version **0.2.0** :
 le détail du panier avec la photo de chaque article, et deux actions pour chercher un produit et régler sa quantité
-dans le panier (scripts, automatisations, cartes de dashboard).
+dans le panier (scripts, automatisations, cartes de dashboard). Depuis la version **0.3.0** : le lien avec ta liste
+de courses de Home Assistant (tes articles passent au panier en un geste, **tes favoris Auchan d'abord**, et la liste se
+vide quand tu as commandé sur le site).
 
 > Projet personnel, **non affilié à Auchan**. Il lit les pages et les routes internes du site, qui peuvent changer
 > sans prévenir. **L'intégration ne commande pas, ne paie pas, ne réserve aucun créneau et n'entre jamais dans le
@@ -51,6 +53,7 @@ Un appareil `Auchan Drive <nom du drive>` par compte.
 | `sensor` **Articles dans le panier** | Nombre d'articles (somme des quantités de toutes les lignes) ; attribut `lignes` : le détail du panier (voir plus bas) | avec le panier |
 | `sensor` **Cagnotte** | Cagnotte Waaoh!, en € ; attributs : date du solde, expiration, bons à activer. `inconnu` sans carte de fidélité | toutes les 6 h |
 | `sensor` **Prochain créneau** | Texte d'Auchan, par exemple « Dès Lundi 30 novembre 20:00 » ; vide s'il n'y en a pas | toutes les 30 min |
+| `sensor` **Correspondances de la liste de courses** | Pour chaque article de ta liste de courses, les produits Auchan proposés (voir « Liste de courses et favoris »). `inconnu` sans liste de courses réglée | à chaque changement de la liste, du panier ou des favoris |
 | `binary_sensor` **Session Auchan** | Connecté ou non (catégorie diagnostic) | avec le panier |
 
 La session est entretenue toute seule : toutes les 30 min, juste avant la lecture du panier, l'intégration
@@ -85,9 +88,119 @@ Le capteur **Articles dans le panier** porte l'attribut `lignes`, une ligne par 
 
 Cet attribut n'est **pas enregistré** dans l'historique (exclu de l'enregistreur) : il change à chaque relecture.
 
+## Liste de courses et favoris
+
+Tu notes tes courses dans une liste de Home Assistant (une entité `todo` : liste de courses, Google Keep, liste
+locale…) ; l'intégration propose pour chaque article les **produits de ta liste de favoris Auchan** qui lui
+correspondent, l'envoie au panier en un geste, **coche** l'article tant que le produit est au panier, et **vide** la
+liste quand tu as commandé sur le site. Tout ce qui suit est inactif tant qu'aucune liste de courses n'est réglée.
+
+### Réglages
+
+**Paramètres → Appareils et services → Auchan Drive → Configurer** :
+
+| Réglage | Rôle |
+|---|---|
+| **Liste de courses** | L'entité `todo` où tu notes tes courses. Facultative : sans elle, rien de cette section n'est actif. Vide le champ pour la retirer. Elle doit savoir **supprimer et modifier** ses articles (sinon elle est refusée). |
+| **Liste Auchan des favoris** | Une des listes de ton compte Auchan (page « Mes listes de courses » du site), dont les produits passent en premier. « Favoris » proposée au premier réglage si elle existe. |
+
+Les réglages sont lus à l'ouverture du formulaire (une requête vers Auchan pour lister tes listes) ; l'entrée se
+recharge ensuite d'elle-même. Les favoris sont relus toutes les heures.
+
+### Capteur « Correspondances de la liste de courses »
+
+Son état est le nombre d'articles suivis ; l'attribut `articles` (non enregistré dans l'historique) donne, pour chaque
+article **à faire** de la liste, ou lié à un produit, une entrée :
+
+```yaml
+articles:
+  - uid: "…"                  # identifiant de l'article dans la liste todo
+    libelle: "Du pain"
+    etat: favori              # panier | favori | choix | aucun
+    produits:                 # mêmes champs que les produits de `rechercher`, plus `favori`
+      - product_id: "…"
+        offer_id: "…"
+        nom: "Baguette"
+        favori: true
+        # …
+```
+
+| `etat` | Sens | Que faire |
+|---|---|---|
+| `panier` | L'article est lié à un produit qui est dans le panier | Rien : l'article est coché |
+| `favori` | Un seul produit sûr (un seul favori disponible, ou le produit choisi la dernière fois pour ce libellé). **`produits[0]` est le produit qu'`envoyer` enverra** | `auchan_drive.envoyer` avec `uid` seul |
+| `choix` | Plusieurs favoris disponibles correspondent | Choisir un produit de `produits`, puis `envoyer` avec `uid`, `product_id`, `offer_id` |
+| `aucun` | Aucun favori ne correspond | Chercher avec `rechercher`, puis `envoyer` avec le produit choisi |
+
+La correspondance compare les mots du libellé (articles « du, de la, le… » et nombre en tête ignorés ; accents,
+majuscules et pluriel simple sans effet) au nom et à la marque des favoris : tous les mots du libellé doivent s'y
+trouver. Quand tu as déjà envoyé un produit pour un libellé, l'intégration s'en **souvient** : il passe en tête la fois
+suivante, même s'il n'est pas dans tes favoris (un souvenir hors favoris est présenté comme **disponible**, faute de
+mieux : l'écriture au panier dira si ce n'est plus le cas). Le capteur est recalculé sans requête vers Auchan quand la
+liste, le panier ou les favoris changent.
+
+### Suivi du panier
+
+Le lien entre un article et son produit (retenu par `envoyer`) pilote la coche :
+
+- le produit est au panier : l'article est **coché** ;
+- le produit sort du panier (− sur le site, retrait, rupture) : l'article **redevient à faire**, mais seulement si
+  c'est l'intégration qui l'avait coché. Un article **coché à la main n'est jamais décoché** ;
+- un article supprimé de la liste est oublié.
+
+### Commande passée sur le site
+
+Quand le panier **se vide en dehors de Home Assistant** (tu as commandé sur le site ou dans l'appli), l'intégration lit
+ton historique de commandes (une requête). Une commande **nouvelle** (jamais vue), **non annulée** et datée entre **la
+veille du dernier jour où le panier a été vu non vide** et aujourd'hui **supprime les articles cochés de la liste**
+(sauf ceux dont le produit est encore au panier). Sinon (panier vidé à la main), elle attend une heure, relit
+l'historique à chaque mise à jour du panier, puis **décoche** les articles qu'elle avait cochés. Si la liste ou
+l'historique est illisible, ou si la liste refuse la suppression, elle réessaie pendant 24 h au plus, puis laisse tout
+coché : rien n'est supprimé sans commande reconnue. Une commande « Annulée » ne déclenche rien. Vider le panier par
+`regler_quantite` ou par la liste « Panier Auchan » ne compte pas comme une commande.
+
+L'état du dernier panier vu (vide ou non) est gardé sur le disque : une commande passée pendant une session perdue, un
+redémarrage ou un rechargement est reconnue au retour. Si tu commandes puis commences un nouveau panier avant la
+lecture suivante (10 min), un produit coché par l'intégration qui sort du panier fait lire l'historique une fois : la
+commande est reconnue de la même façon, et les articles du nouveau panier restent cochés.
+
+L'intégration ne passe jamais la commande : elle ne fait que constater qu'elle existe.
+
+### Exemples
+
+Carte native de Home Assistant (le point sur chaque article) ; remplace l'entité par celle de ton drive :
+
+```yaml
+type: markdown
+content: >-
+  {% for a in state_attr('sensor.auchan_drive_mon_drive_correspondances_de_la_liste_de_courses', 'articles') or [] %}
+  - {{ a.libelle }} : {{ a.etat }}{% if a.produits %} ({{ a.produits[0].nom }}){% endif %}
+  {% endfor %}
+```
+
+Script à lancer **à la main** (bouton d'une carte, par exemple) : envoie au panier chaque article qui a un favori sûr.
+
+> ⚠ Ne le lance pas depuis une automatisation déclenchée par la liste ou le capteur : chaque article ajouté à la liste
+> (par toi ou par quelqu'un qui la partage) partirait tout seul au panier, sans que tu aies vu le produit choisi.
+
+```yaml
+script:
+  envoyer_les_favoris_surs:
+    alias: Envoyer les favoris sûrs au panier Auchan
+    sequence:
+      - repeat:
+          for_each: >-
+            {{ (state_attr('sensor.auchan_drive_mon_drive_correspondances_de_la_liste_de_courses', 'articles') or [])
+               | selectattr('etat', 'eq', 'favori') | list }}
+          sequence:
+            - action: auchan_drive.envoyer
+              data:
+                uid: "{{ repeat.item.uid }}"
+```
+
 ## Actions
 
-Les deux actions visent le compte configuré. S'il y en a plusieurs, précise lequel avec `config_entry_id`.
+Les actions visent le compte configuré. S'il y en a plusieurs, précise lequel avec `config_entry_id`.
 Elles respectent les mêmes règles que le reste de l'intégration (une requête à la fois, rythme humain) et refusent
 de partir si la session est perdue (une nouvelle connexion est alors demandée) ou si DataDome a bloqué l'intégration.
 
@@ -113,7 +226,12 @@ produits:
     prix_mesure: "1,14€ / l" # prix au kilo ou au litre, texte tel qu'affiché par Auchan
     disponible: true       # false : indisponible dans ce drive, ou sans offre (offer_id vide)
     image: "https://cdn.auchan.fr/media/…?width=160&format=jpg"
+    favori: false          # true : produit de ta liste Auchan de favoris
 ```
+
+Quand une liste de favoris est réglée, **les favoris qui correspondent au texte passent en tête** (`favori: true`),
+suivis des résultats du site sans doublon, toujours 10 au plus ; les favoris viennent de la dernière lecture (pas de
+requête de plus, le cache ne les fige pas). Sans liste de favoris, `favori` vaut toujours `false`.
 
 `prix` est un nombre (le prix de l'article) ; `prix_mesure` est un texte (le prix au kilo ou au litre). Chaque
 champ peut être vide si Auchan ne le donne pas. Une même recherche (casse, accents et espaces ignorés) est servie
@@ -136,6 +254,19 @@ Une cible calculée depuis `lignes` (« la quantité actuelle + 1 ») peut dater
 entre-temps. Passe alors `quantite_actuelle` : si le panier relu en a une autre, **rien n'est écrit**, l'action
 échoue avec « Le panier a changé ailleurs » et le panier est relu. La quantité comparée est la plus grande de
 `quantite` et `quantite_disponible` de la ligne.
+
+### `auchan_drive.envoyer`
+
+| Champ | Contenu |
+|---|---|
+| `uid` | Identifiant de l'article de la liste de courses (champ `uid` de l'attribut `articles`) |
+| `product_id`, `offer_id` | Produit choisi, ensemble (ceux d'un résultat de `rechercher`) ; facultatifs : sans eux, le produit déjà lié s'il est au panier, ou le favori proposé (`etat: favori`, `produits[0]`) ; autrement (`choix`, `aucun`) l'action est refusée sans requête (« Aucun produit sûr pour cet article ») |
+| `config_entry_id` | Facultatif |
+
+L'action met le produit au panier avec la quantité **`max(actuelle, 1)`** (un produit déjà au panier garde sa quantité,
+aucun doublon), **retient le lien** article ↔ produit (c'est lui qui coche et décoche ensuite) et le **souvenir** pour ce
+libellé, puis **coche l'article**. Elle est refusée sans requête si la liste de courses n'est pas réglée ou illisible,
+ou si l'article n'est plus dans la liste.
 
 ### Exemple : chercher un produit et l'ajouter
 
@@ -184,6 +315,10 @@ choisir (carte de dashboard, notification).
 
 - **Non officiel** : si Auchan change son site, une lecture peut échouer jusqu'à une mise à jour de l'intégration.
 - **Aucune commande** : pas de validation de panier, de paiement ni de réservation de créneau.
+- **Liste de courses** : un renommage d'article qui ne change pas le nombre d'articles à faire n'est vu qu'au
+  prochain rafraîchissement (panier, toutes les 10 min) ; une commande passée pendant que Home Assistant est arrêté est
+  absorbée au chargement suivant (rien n'est supprimé de la liste pour elle). Une liste Google Keep peut aussi tarder à
+  refléter un changement (synchronisation de Google).
 - **Rythme humain** : une seule requête à la fois vers Auchan, 0,8 à 1,5 s entre deux requêtes, et des intervalles
   de rafraîchissement longs.
 - **Anti-robots (DataDome)** : auchan.fr est protégé. L'intégration ne cherche jamais à le contourner (voir
@@ -216,7 +351,10 @@ uv run ruff format --check .
 ```
 
 Le dossier de l'intégration contient un cœur sans dépendance à Home Assistant (`core/` : transport HTTP, connexion,
-panier, recherche, fidélité, créneau). Les routes du site utilisées sont décrites dans [docs/API.md](docs/API.md).
+panier, recherche, listes, historique des commandes, correspondance, fidélité, créneau). Les routes du site utilisées sont décrites dans [docs/API.md](docs/API.md).
+
+Le logo de l'intégration est dans `custom_components/auchan_drive/brand/` (affiché par Home Assistant, sans passer par
+le dépôt `brands`).
 
 ## Licence
 

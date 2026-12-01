@@ -13,6 +13,9 @@ CONF_USER_AGENT: Final = "user_agent"
 
 # Option de l'entrée posée par un blocage DataDome (horodatage ISO) : survit au redémarrage, retirée par la réparation.
 OPT_BLOCKED: Final = "blocked"
+# Réglages de l'entrée (options) : liste de courses HA (entity_id `todo.*`) et liste Auchan des favoris (list_id).
+OPT_SHOPPING_LIST: Final = "liste_courses"
+OPT_FAVORITES_LIST: Final = "liste_favoris"
 # Problème à réparer (issue registry) : `datadome_<entry_id>`.
 ISSUE_DATADOME: Final = "datadome"
 
@@ -20,6 +23,7 @@ ISSUE_DATADOME: Final = "datadome"
 CART_INTERVAL: Final = timedelta(minutes=10)
 LOYALTY_INTERVAL: Final = timedelta(hours=6)
 SLOT_INTERVAL: Final = timedelta(minutes=30)
+FAVORITES_INTERVAL: Final = timedelta(hours=1)
 KEEPALIVE_INTERVAL: Final = timedelta(minutes=30)
 # Entretien de session : renouveler le jeton s'il expire avant le prochain entretien possible (au pire un intervalle
 # d'entretien plus un intervalle de panier). Le jeton durant ~35 min, chaque entretien le renouvelle.

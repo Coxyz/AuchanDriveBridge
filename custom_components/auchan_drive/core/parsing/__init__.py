@@ -5,15 +5,21 @@ disparaît, plutôt que de renvoyer un résultat vide en silence.
 """
 
 from .cart import parse_cart
+from .lists import parse_list_products, parse_lists
 from .loyalty import parse_loyalty
-from .search import parse_search
+from .orders import parse_orders
+from .search import parse_search, parse_thumbnail
 from .slot import parse_next_slot
 from .store import parse_store
 
 __all__ = [
     "parse_cart",
+    "parse_list_products",
+    "parse_lists",
     "parse_loyalty",
     "parse_next_slot",
+    "parse_orders",
     "parse_search",
     "parse_store",
+    "parse_thumbnail",
 ]

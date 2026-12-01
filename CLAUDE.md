@@ -4,6 +4,11 @@ Intégration Home Assistant **non officielle** pour Auchan Drive (auchan.fr), in
 `custom_components/auchan_drive/`. Liste « Panier Auchan » modifiable, cagnotte, prochain créneau, session ; depuis
 la version **0.2.0** (fusionnée dans `main`, tag `v0.2.0`, essai réel fait le 30/11/2026) : attribut `lignes`
 (détail du panier avec photos) et actions `auchan_drive.rechercher` / `auchan_drive.regler_quantite`.
+Version **0.3.0** (branche `feat/keep-favoris`, **pas encore fusionnée** dans `main`) : réglages de l'entrée (liste de
+courses `todo`, liste Auchan de favoris), capteur « Correspondances », action `envoyer`, champ `favori` dans
+`rechercher`, suivi du panier (coche / décoche) et détection des commandes (vidage de la liste), logo dans `brand/`.
+**Essai réel à faire** sur la production, connectée au compte de test, **après la publication** de la 0.3.0 (fusion
+dans `main` et tag, avec l'accord de l'utilisateur).
 Statut : intégration (0.1) fusionnée dans `main`, essayée de bout en bout le 30/11/2026 dans une instance HA de
 développement avec le compte `dev`. Le POC (CLI, API FastAPI) a été supprimé : il reste dans l'historique git.
 
@@ -54,6 +59,8 @@ les rapports et les messages de commit.
 | Panier | `GET /cart` ; `POST /cart/update` en **quantité cible** ; retrait = `desiredQuantity: 0` **+ `id` de la ligne** (sinon 500) | ✅ |
 | Fidélité | `GET /client/accueil/loyalty-infos` (crest) + `GET /fidelite/accueil` | ✅ |
 | Prochain créneau | `GET /fragment/slot?displayMode=JOURNEY_BUTTON` (crest `slot-renderer`, « Dès … ») | ✅ |
+| Listes de courses du compte | `GET /client/mes-listes-de-courses` (HTML : `data-list-id`, `data-list-name`) ; `GET /client/mes-listes-de-courses/<id>` : produits en vignettes `product-thumbnail` marquées `data-list="shopping_list_detail"` (même structure que la recherche) ; fixtures anonymisées `list_*.html` | ✅ (30/11, compte `dev`, lecture seule) |
+| Historique des commandes | `GET /client/mes-commandes?days=<n>` (HTML) : `li.t-orders__item` par commande, identifiant `AROM-<n>` (dans `data-fetch` ou le lien `/client/mes-commandes/AROM-<n>/<n>`), état `a-simplifiedState__label` (« Retirée », « Annulée » vus ; états en cours inconnus), date dans `p-order__reference` (« du <j> <mois> <aaaa> »), page vide `t-orders__empty` ; fixtures `orders_*.html` réduites et anonymisées (`orders_liste.html` tirée d'un vrai historique) | ✅ lecture seule ; **commande en cours non observée** |
 | Liste des créneaux | `GET /slot/days/21?orderUuid&consignmentId` : exige un **brouillon de commande** | ⚠ effet de bord, non utilisé |
 | Anti-bot | DataDome sur tout le site (`x-datadome: protected`) ; aucun blocage observé à faible volume | ✅ |
 
@@ -93,6 +100,26 @@ custom_components/auchan_drive/
   errors.py          traducteur d'erreurs partagé par la liste et les actions : `executer()` (= `run()` + erreurs
                      traduites, ré-auth, `bloque`), `verifier_disponible()`, `erreur_de_saisie()` ; pas de copie
   formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher`
+  options (config_flow.py)  `AuchanDriveOptionsFlow` : `liste_courses` (entité `todo`, facultative, qui doit gérer
+                     suppression et modification) et `liste_favoris` (liste du compte, « Favoris » proposée au premier
+                     réglage) ; recharge l'entrée ; abandons traduits
+  memoire.py         `Memoire` (`Store` par entrée) : `liens` {uid → produit, `coche_par_nous`}, `souvenirs` {libellé
+                     normalisé → produit}, `commandes_vues`, `attente_commande`, `debut_fenetre`,
+                     `dernier_panier_non_vide` (jour ; None si le dernier panier vu était vide), `liste_suivie` ; `async_save`
+                     différé ; écrite puis fermée au déchargement (après le verrou, sous `suivi_verrou`)
+  correspondances.py `calculer()` pur : état `panier` / `favori` / `choix` / `aucun` par article ; souvenir en tête
+                     seulement s'il est envoyable ; en `favori`, `produits[0]` = produit envoyé
+  suivi.py           `async_suivre` (auditeur du panier), coche / décoche des liens, détection de commande (dernier
+                     panier vu non vide puis panier vide hors HA, en cours de route ou au chargement → attente ;
+                     liste lue d'abord, puis `orders.recent()` ; commande nouvelle, non annulée, datée de la veille
+                     du dernier panier non vide à aujourd'hui → cochés supprimés sauf ceux au panier ; sinon attente
+                     1 h puis décochage ; liste / historique illisible ou suppression refusée : 24 h, rien supprimé ;
+                     produit coché par nous sorti d'un panier non vide → une lecture de l'historique) ; au plus une
+                     lecture par mise à jour du panier ; `ecriture_ha` (coordinator) distingue les écritures de HA
+  sensor.py (suite)  capteur `correspondances` (attribut `articles` non enregistré), recalculé sans requête Auchan
+  services.py (suite) action `envoyer` (`uid`, produit facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;
+                     article coché) ; `rechercher` met les favoris en tête (champ `favori`)
+  brand/             `icon.png`, `icon@2x.png` (logo servi par HA)
   repairs.py         réparation DataDome : « Valider » retire l'option `blocked` et recharge l'entrée
   diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte)
   strings.json, translations/fr.json, translations/en.json
@@ -103,9 +130,11 @@ custom_components/auchan_drive/
     session.py       user_info, keep_alive (force-refresh)
     cart.py          CartApi (get, update groupé) ; cart_service.py : set_quantity (relit avant d'écrire)
     catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon)
+    lists.py         ListsApi (lists, products) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
+                     inconnue : `OrderHistory(unknown=True)`) ; matching.py : normalize_label, candidates (pur)
     account.py       drive (/journey), fidélité, prochain créneau
     client.py        AuchanClient (façade) ; models.py, errors.py, limits.py (12 par ligne)
-    parsing/         cart (JSON, image de la ligne), search, loyalty, slot, store, _images, _html, _json
+    parsing/         cart (JSON, image de la ligne), search, lists, orders, loyalty, slot, store, _images, _html, _json
 hacs.json            nom, render_readme, version minimale de HA (2026.10.0)
 tests/               core/ (respx, fixtures) et integration/ (pytest-homeassistant-custom-component) ;
                      fixtures/ anonymisées (voir son README)
@@ -167,26 +196,37 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
   `www.auchan.fr` ne suffit pas). Ouvrir le lien du flux au premier plan, laisser un humain se connecter **dans cet
   onglet** (jamais de résolution de captcha), et qu'un script surveille l'onglet pour soumettre l'adresse de retour.
 - `prix_total` d'une ligne déduit remises et bons : il peut être inférieur à `prix_unitaire`.
+- Le navigateur utilisé pour les essais (voir `CLAUDE.local.md`) peut être connecté à un autre compte que `dev` :
+  **vérifier le compte avant tout essai** réel (jamais d'essai avec le vrai).
+- **Déconnexions** observées (30/11 et 01/12) : elles suivent une connexion ou une déconnexion sur le site avec le même
+  compte, qui semble fermer les autres sessions. Hypothèse en cours d'étude, pas de correctif.
 - Pièges de la machine de développement (shell, hooks, outils) : `CLAUDE.local.md`.
 
 ## Ce qui reste à faire (par priorité)
 
-1. **Mise à jour 0.2.0** en production **par l'utilisateur**, via HACS ; la carte personnelle est posée ensuite.
-2. **Déploiement** en production **par l'utilisateur**, via HACS (dépôt personnalisé), puis connexion avec le
+1. **Publication puis essai réel de la 0.3.0** : fusion dans `main` et tag `v0.3.0` avec l'accord de l'utilisateur,
+   puis essai sur la production connectée au compte de test (vérifier le compte du navigateur) : réglages, `envoyer`
+   (favori, choix, aucun), suivi coche / décoche, détection d'une commande réelle (le format d'une commande en cours
+   et la date de `p-order__reference` ne sont connus que par des captures). Panier du compte de test vide à la fin.
+2. **Déconnexions à comprendre** (30/11 et 01/12) : confirmer qu'une connexion ou une déconnexion sur le site avec le
+   même compte ferme la session d'HA (journaux debug), puis décider d'un correctif ou d'une consigne d'usage.
+3. **Mise à jour 0.2.0 / 0.3.0** en production **par l'utilisateur**, via HACS ; la carte personnelle est posée ensuite.
+4. **Déploiement** en production **par l'utilisateur**, via HACS (dépôt personnalisé), puis connexion avec le
    vrai compte.
-3. **Synchronisation d'une liste de courses** (une entité `todo` de Home Assistant) vers
-   le panier : table de correspondances libellé → produit, propositions de produits, plafond de montant (300 €).
-4. **Ajout libre** dans la liste « Panier Auchan » (taper « lait » pour l'ajouter) : dépend de la synchro.
-5. **Notifications** actionnables : choix d'un produit, connexion humaine nécessaire, blocage DataDome.
-6. **Fixtures synthétiques** : vérifier `tests/fixtures/loyalty_*_carte.html` (fidélité « avec carte ») contre le
+5. **Ajout libre** dans la liste « Panier Auchan » (taper « lait » pour l'ajouter) : la synchro de la liste de courses
+   (0.3.0) est faite, il reste à décider si l'ajout libre passe par les favoris et la recherche.
+6. **Notifications** actionnables : choix d'un produit, connexion humaine nécessaire, blocage DataDome.
+7. **Fixtures synthétiques** : vérifier `tests/fixtures/loyalty_*_carte.html` (fidélité « avec carte ») contre le
    HTML réel du vrai compte, en **lecture seule**.
-7. **Durée de vie maximale de la session** : noter combien de jours la session tient avec l'entretien
+8. **Durée de vie maximale de la session** : noter combien de jours la session tient avec l'entretien
    `force-refresh` avant de demander une ré-authentification.
-8. Plus tard : historique des commandes (`/client/mes-commandes`), liste complète des créneaux (brouillon de
-   commande : action explicite seulement), `api.auchan.fr` (règle 6), serveur MCP.
+9. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
+   créneaux (brouillon de commande : action explicite seulement), `api.auchan.fr` (règle 6), serveur MCP.
 
 ## Historique
 
 - POC HTTP pur puis API FastAPI (24–27/11/2026), fusionnés dans `main`, puis remplacés par l'intégration.
+- 0.3.0 (liste de courses, favoris, commandes) : branche **`feat/keep-favoris`**, 5 tâches ; cartes personnelles hors
+  dépôt (`tp-ext-auchan`, `tp-ext-keep-auchan`).
 - Intégration : branche **`feat/integration-ha`** (7 tâches, dont l'essai réel dans HA le 30/11/2026). Conception
   et plan : hors dépôt (emplacement dans `CLAUDE.local.md`).

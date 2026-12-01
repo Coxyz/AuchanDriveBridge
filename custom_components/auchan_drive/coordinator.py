@@ -13,7 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +27,7 @@ from .const import (
     CART_INTERVAL,
     CONF_COOKIES,
     DOMAIN,
+    FAVORITES_INTERVAL,
     ISSUE_DATADOME,
     KEEPALIVE_INTERVAL,
     KEEPALIVE_MIN_REMAINING,
@@ -42,7 +44,7 @@ from .core.errors import (
     NotAuthenticated,
     SchemaChanged,
 )
-from .core.models import Cart, Loyalty, NextSlot, StoreContext
+from .core.models import Cart, Loyalty, NextSlot, Product, StoreContext
 from .core.transport import Pacer
 
 if TYPE_CHECKING:
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .core.client import AuchanClient
+    from .memoire import Memoire
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,13 +82,16 @@ def _auth_failed() -> ConfigEntryAuthFailed:
 
 @dataclass
 class AuchanRuntime:
-    """Rangé dans `entry.runtime_data` : un client, un verrou, trois coordinateurs."""
+    """Rangé dans `entry.runtime_data` : un client, un verrou, les coordinateurs et la mémoire de l'entrée."""
 
     client: AuchanClient
     lock: asyncio.Lock
     cart: CartCoordinator
     loyalty: LoyaltyCoordinator
     slot: SlotCoordinator
+    memoire: Memoire
+    # Favoris (produits de la liste Auchan réglée dans les options) ; None sans liste réglée.
+    favorites: FavoritesCoordinator | None = None
     # Drive du compte, lu une fois au chargement (nom de l'appareil) ; None s'il n'a pas pu être lu.
     store: StoreContext | None = None
     # Dernier entretien de session réussi (`time.monotonic()`), None tant qu'il n'y en a pas eu.
@@ -97,13 +103,46 @@ class AuchanRuntime:
     recherches: dict[str, tuple[float, dict[str, Any]]] = field(default_factory=dict)
     # Instants (`time.monotonic()`) des recherches envoyées à Auchan dans la dernière minute (le cache ne compte pas).
     recherches_envoyees: list[float] = field(default_factory=list)
+    # Vrai pendant une écriture du panier par HA (`regler_quantite`, `envoyer`, liste « Panier Auchan ») et pour la
+    # mise à jour du panier qui la suit : un panier vidé par HA n'est pas une commande passée sur le site. Compteur :
+    # deux écritures simultanées (deux actions) ne s'effacent pas l'une l'autre.
+    ecritures_ha: int = 0
+    # Suivi de la liste de courses (`suivi.py`, action `envoyer`) : un passage à la fois, dans l'ordre.
+    suivi_verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @property
     def coordinators(self) -> tuple[DataUpdateCoordinator[Any], ...]:
-        return (self.cart, self.loyalty, self.slot)
+        favoris = (self.favorites,) if self.favorites is not None else ()
+        return (self.cart, self.loyalty, self.slot, *favoris)
+
+    @property
+    def ecriture_ha(self) -> bool:
+        """Une écriture du panier par HA est en cours (ou sa mise à jour du panier)."""
+        return self.ecritures_ha > 0
+
+    @property
+    def favoris(self) -> list[Product]:
+        """Derniers favoris lus (gardés si une relecture échoue) ; vide sans liste réglée ou jamais lue."""
+        if self.favorites is None or self.favorites.data is None:
+            return []
+        return self.favorites.data
 
 
 type AuchanConfigEntry = ConfigEntry[AuchanRuntime]
+
+
+@asynccontextmanager
+async def ecriture_ha(runtime: AuchanRuntime) -> AsyncIterator[None]:
+    """Écriture du panier par HA : `runtime.ecriture_ha` vrai pendant l'écriture et la mise à jour qui la suit.
+
+    Le bloc écrit (et relit après un échec), puis donne le panier écrit au coordinateur : ces mises à jour sont
+    marquées, le suivi n'y voit pas de commande.
+    """
+    runtime.ecritures_ha += 1
+    try:
+        yield
+    finally:
+        runtime.ecritures_ha -= 1
 
 
 def shared_pacer(hass: HomeAssistant) -> Pacer:
@@ -208,7 +247,7 @@ def _keep_alive(runtime: AuchanRuntime, client: AuchanClient) -> None:
 def _async_auth_failed(entry: AuchanConfigEntry) -> None:
     """Session refusée : plus aucune interrogation ni requête jusqu'au rechargement (la ré-auth recharge l'entrée).
 
-    HA n'arrête que le coordinateur qui a échoué : les deux autres, et la liste, continueraient sur une session morte.
+    HA n'arrête que le coordinateur qui a échoué : les autres, et la liste, continueraient sur une session morte.
     """
     runtime = entry.runtime_data
     runtime.auth_failed = True
@@ -274,3 +313,15 @@ class SlotCoordinator(_AuchanCoordinator[NextSlot | None]):
 
     async def _async_update_data(self) -> NextSlot | None:
         return await run(self.hass, self.config_entry, lambda client: client.account.next_slot())
+
+
+class FavoritesCoordinator(_AuchanCoordinator[list[Product]]):
+    """Produits de la liste Auchan des favoris (`list_id` réglé dans les options), relus toutes les heures."""
+
+    def __init__(self, hass: HomeAssistant, entry: AuchanConfigEntry, list_id: str) -> None:
+        super().__init__(hass, entry, "favorites", FAVORITES_INTERVAL)
+        self.list_id = list_id
+
+    async def _async_update_data(self) -> list[Product]:
+        list_id = self.list_id
+        return await run(self.hass, self.config_entry, lambda client: client.lists.products(list_id))

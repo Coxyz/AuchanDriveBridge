@@ -319,7 +319,9 @@ Gravitee est publique, servie par la configuration du site : ne jamais la coder 
 | Favoris par rayon | `GET /wishlist/ajax/category/{nodeId}?activeContexts&newFav` (ex. `n10`, `n12`, `n13`) | Fragment HTML avec les mêmes vignettes produit que la recherche : `parse_search` réutilisable |
 | Favoris (carrousels) | `GET /wishlist/fragment/carousel/cart`, `GET /wishlist/fragment/save-for-later` | Fragment HTML |
 | Ajouter à une liste | `/wishlist/modal/add-to-list?productId=` (d'après `/wishlist/ajax/configuration`) | Modale HTML |
-| Listes de courses | `GET /client/mes-listes-de-courses` | HTML |
+| Listes de courses | `GET /client/mes-listes-de-courses` | HTML : un bouton par liste avec `data-list-id` et `data-list-name` (utilisé par `ListsApi.lists`) |
+| Produits d'une liste | `GET /client/mes-listes-de-courses/{id}` | HTML : vignettes produit `data-list="shopping_list_detail"`, même structure que la recherche (`ListsApi.products`) |
+| Historique des commandes | `GET /client/mes-commandes?days={n}` (filtres du site : 10, 30, 90, 180 ; `?year=`) | HTML : `li.t-orders__item` avec `data-fetch="/customer/async/orders/details/AROM-{n}/{n}/false"`, lien `/client/mes-commandes/AROM-{n}/{n}`, état `span.a-simplifiedState__label` (« Retirée », « Annulée ») ; page vide `t-orders__empty` / `o-noOrders` (utilisé par `OrdersApi.recent`) |
 | Compte | `GET /client/accueil` (+ `/current-order`, `/customer-infos`, `/loyalty-infos`), `GET /customer/async/orders/count`, `GET /customer/async/withdrawal` | HTML |
 | Fidélité | `GET /fidelite/accueil`, `GET /loyalty/async/account/menu-inner`, `GET api…/checkout/v1/loyalty/cards`, `GET api…/checkout/v1/configuration/loyalty` | HTML / JSON |
 | Coupons | `GET /coupon/config` → `api.auchan.fr/lark-coupon/coupons/v1` ; `GET /fragment/coupon/markup?productIdsCallOrigins` | JSON / HTML |
@@ -328,7 +330,7 @@ Gravitee est publique, servie par la configuration du site : ne jamais la coder 
 
 ### Pas encore capturé
 
-- **Historique des commandes** (`/client/mes-commandes`) : utile pour apprendre « lait → tel produit ».
+- **Détail d'une commande** (`/client/mes-commandes/AROM-…`, fragment `/customer/async/orders/details/…`) : non lu.
 - **Réservation de créneau et paiement** : volontairement non testés.
 - **Détail HTML des créneaux** : tronqué dans ces captures. La capture garde désormais le HTML
   complet de `/slot/`, `/fragment/slot` et `/wishlist/`.
