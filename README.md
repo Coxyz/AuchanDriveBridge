@@ -128,15 +128,18 @@ articles:
 | `etat` | Sens | Que faire |
 |---|---|---|
 | `panier` | L'article est lié à un produit qui est dans le panier | Rien : l'article est coché |
-| `favori` | Un seul produit sûr (un seul favori disponible, ou le produit choisi la dernière fois pour ce libellé). **`produits[0]` est le produit qu'`envoyer` enverra** | `auchan_drive.envoyer` avec `uid` seul |
-| `choix` | Plusieurs favoris disponibles correspondent | Choisir un produit de `produits`, puis `envoyer` avec `uid`, `product_id`, `offer_id` |
+| `favori` | Un seul produit possible : un seul favori disponible correspond, ou aucun favori et le produit choisi la dernière fois pour ce libellé. **`produits[0]` est le produit qu'`envoyer` enverra** | `auchan_drive.envoyer` avec `uid` seul |
+| `choix` | Au moins deux produits possibles : plusieurs favoris disponibles correspondent, ou un favori et un produit différent choisi la dernière fois (en tête de `produits`) | Choisir un produit de `produits`, puis `envoyer` avec `uid`, `product_id`, `offer_id` |
 | `aucun` | Aucun favori ne correspond | Chercher avec `rechercher`, puis `envoyer` avec le produit choisi |
 
 La correspondance compare les mots du libellé (articles « du, de la, le… » et nombre en tête ignorés ; accents,
 majuscules et pluriel simple sans effet) au nom et à la marque des favoris : tous les mots du libellé doivent s'y
 trouver. Quand tu as déjà envoyé un produit pour un libellé, l'intégration s'en **souvient** : il passe en tête la fois
 suivante, même s'il n'est pas dans tes favoris (un souvenir hors favoris est présenté comme **disponible**, faute de
-mieux : l'écriture au panier dira si ce n'est plus le cas). Le capteur est recalculé sans requête vers Auchan quand la
+mieux : l'écriture au panier dira si ce n'est plus le cas). Il n'est envoyé directement que s'il est le seul produit
+possible ; si un favori différent correspond aussi, c'est un `choix`. Le souvenir est **gardé** si le produit a été
+commandé ou est encore au panier, et **oublié** quand le produit sort du panier sans commande (l'article redevient
+à faire). Le capteur est recalculé sans requête vers Auchan quand la
 liste, le panier ou les favoris changent.
 
 ### Suivi du panier
@@ -145,7 +148,8 @@ Le lien entre un article et son produit (retenu par `envoyer`) pilote la coche :
 
 - le produit est au panier : l'article est **coché** ;
 - le produit sort du panier (− sur le site, retrait, rupture) : l'article **redevient à faire**, mais seulement si
-  c'est l'intégration qui l'avait coché. Un article **coché à la main n'est jamais décoché** ;
+  c'est l'intégration qui l'avait coché, et le produit n'est plus associé à ce libellé (souvenir oublié). Un article
+  **coché à la main n'est jamais décoché** ;
 - un article supprimé de la liste est oublié.
 
 ### Commande passée sur le site

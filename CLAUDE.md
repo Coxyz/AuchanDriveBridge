@@ -107,14 +107,18 @@ custom_components/auchan_drive/
                      normalisé → produit}, `commandes_vues`, `attente_commande`, `debut_fenetre`,
                      `dernier_panier_non_vide` (jour ; None si le dernier panier vu était vide), `liste_suivie` ; `async_save`
                      différé ; écrite puis fermée au déchargement (après le verrou, sous `suivi_verrou`)
-  correspondances.py `calculer()` pur : état `panier` / `favori` / `choix` / `aucun` par article ; souvenir en tête
-                     seulement s'il est envoyable ; en `favori`, `produits[0]` = produit envoyé
+  correspondances.py `calculer()` pur : état `panier` / `favori` / `choix` / `aucun` par article ; `favori` seulement
+                     s'il n'y a qu'un produit envoyable possible (un seul favori candidat, ou aucun et un souvenir) ;
+                     deux ou plus (favoris, ou favori + souvenir différent) → `choix` ; souvenir en tête seulement
+                     s'il est envoyable, puis les favoris candidats, sans doublon ; en `favori`, `produits[0]` = produit
+                     envoyé
   suivi.py           `async_suivre` (auditeur du panier), coche / décoche des liens, détection de commande (dernier
                      panier vu non vide puis panier vide hors HA, en cours de route ou au chargement → attente ;
                      liste lue d'abord, puis `orders.recent()` ; commande nouvelle, non annulée, datée de la veille
                      du dernier panier non vide à aujourd'hui → cochés supprimés sauf ceux au panier ; sinon attente
                      1 h puis décochage ; liste / historique illisible ou suppression refusée : 24 h, rien supprimé ;
-                     produit coché par nous sorti d'un panier non vide → une lecture de l'historique) ; au plus une
+                     produit coché par nous sorti d'un panier non vide → une lecture de l'historique) ; décoché hors
+                     commande → souvenir du libellé oublié s'il désigne ce produit (gardé si commandé) ; au plus une
                      lecture par mise à jour du panier ; `ecriture_ha` (coordinator) distingue les écritures de HA
   sensor.py (suite)  capteur `correspondances` (attribut `articles` non enregistré), recalculé sans requête Auchan
   services.py (suite) action `envoyer` (`uid`, produit facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;

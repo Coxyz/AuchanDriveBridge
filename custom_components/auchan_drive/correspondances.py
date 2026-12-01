@@ -3,12 +3,14 @@
 Pour chaque article à faire, ou lié à un produit (`memoire.liens`) :
 `{uid, libelle, etat, produits}` avec `etat` :
 - `panier` : lié, et le produit lié est au panier ;
-- `favori` : un seul produit sûr, le souvenir du libellé (`memoire.souvenirs`) ou l'unique favori candidat
-  disponible (avec une offre) ;
-- `choix` : au moins deux favoris candidats disponibles ;
+- `favori` : un seul produit envoyable possible (avec une offre, pas indisponible) : l'unique favori candidat
+  envoyable, ou, sans favori candidat envoyable, le souvenir du libellé (`memoire.souvenirs`) ;
+- `choix` : au moins deux produits envoyables distincts possibles (deux favoris candidats, ou un favori candidat et
+  un souvenir qui désigne un autre produit) : l'utilisateur choisit, rien n'est envoyé directement ;
 - `aucun` : rien d'envoyable directement.
-`produits` : les favoris candidats (forme d'un produit de `rechercher`, `favori: true`), le souvenir en tête s'il est
-envoyable, puis les disponibles d'abord. En état `favori`, `produits[0]` est ce qu'envoie l'action `envoyer`.
+`produits` : le souvenir en tête s'il est envoyable, puis les favoris candidats (forme d'un produit de `rechercher`,
+`favori: true`), les envoyables d'abord, sans doublon ; un souvenir non envoyable vient à la fin. En état `favori`,
+`produits[0]` est ce qu'envoie l'action `envoyer`.
 Un article coché à la main et non lié n'est pas listé.
 """
 
@@ -64,11 +66,11 @@ def _article(item: dict[str, Any], lien: dict[str, Any] | None, cart: Cart | Non
     envoyables = [p for p in trouves if _envoyable(p)]
     produits = [produit(p, favori=True) for p in trouves]
 
-    etat = ETAT_CHOIX if len(envoyables) >= 2 else ETAT_FAVORI if envoyables else ETAT_AUCUN
+    # Produits envoyables possibles (identifiants distincts) : ils décident de l'état, une fois le souvenir compté.
+    possibles = {p.product_id for p in envoyables}
 
-    # Règle : en état `favori`, `produits[0]` est le produit qu'`envoyer` (sans produit) envoie. Le souvenir n'est
-    # donc mis en tête que s'il est envoyable (offre connue, pas marqué indisponible) ; sinon c'est un candidat
-    # ordinaire (laissé à sa place, ou ajouté à la fin s'il n'était pas candidat par les mots).
+    # Le souvenir n'est mis en tête que s'il est envoyable (offre connue, pas marqué indisponible) ; sinon c'est un
+    # candidat ordinaire (laissé à sa place, ou ajouté à la fin s'il n'était pas candidat par les mots).
     cle = normalize_label(libelle) if libelle else ""
     souvenir = memoire.souvenirs.get(cle) if cle else None
     if isinstance(souvenir, dict) and souvenir.get("product_id"):
@@ -78,16 +80,20 @@ def _article(item: dict[str, Any], lien: dict[str, Any] | None, cart: Cart | Non
             retenu = _depuis_le_souvenir(souvenir)
             if souvenir.get("offer_id") and souvenir.get("disponible") is not False:
                 produits.insert(0, retenu)
-                etat = ETAT_FAVORI
+                possibles.add(str(souvenir["product_id"]))
             else:
                 produits.append({**retenu, "disponible": False})
         elif _envoyable(favori):
             if favori in trouves:
                 produits.pop(trouves.index(favori))
             produits.insert(0, produit(favori, favori=True))
-            etat = ETAT_FAVORI
+            possibles.add(favori.product_id)
         elif favori not in trouves:
             produits.append(produit(favori, favori=True))
+
+    # Règle : `favori` (envoi direct) seulement s'il n'y a qu'un produit possible ; c'est alors `produits[0]`, ce
+    # qu'`envoyer` (sans produit) envoie. Deux produits possibles ou plus : l'utilisateur choisit.
+    etat = ETAT_CHOIX if len(possibles) >= 2 else ETAT_FAVORI if possibles else ETAT_AUCUN
 
     if lien is not None and cart is not None and cart.line_for(str(lien.get("product_id"))) is not None:
         etat = ETAT_PANIER

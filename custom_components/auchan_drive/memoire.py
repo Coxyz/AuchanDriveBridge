@@ -2,7 +2,8 @@
 
 - `liens` : uid d'un article de la liste de courses → `{product_id, offer_id, libelle, coche_par_nous}` ;
 - `souvenirs` : libellé normalisé (`matching.normalize_label`) → produit choisi la dernière fois
-  `{product_id, offer_id, nom, marque, image}` (`image` : vignette, telle que montrée) ;
+  `{product_id, offer_id, nom, marque, image}` (`image` : vignette, telle que montrée) ; oublié par le suivi quand le
+  produit sort du panier hors commande ;
 - `commandes_vues` : identifiants des commandes déjà vues (`AROM-…`), None tant que la base n'a pas été lue ;
 - `attente_commande` : début (epoch) de l'attente d'une commande après un panier vidé hors HA, sinon None ;
 - `debut_fenetre` : premier jour (ISO, heure locale) où la commande attendue a pu être passée, avec l'attente ;

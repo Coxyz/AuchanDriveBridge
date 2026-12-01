@@ -136,6 +136,37 @@ async def test_article_supprime_lien_oublie(hass: HomeAssistant, auchan, liste, 
     assert lait not in entry.runtime_data.memoire.liens
 
 
+async def test_retrait_hors_commande_oublie_le_souvenir(hass: HomeAssistant, auchan, liste, ecritures):
+    entry, lait = await _avec_un_envoi(hass, auchan)
+    memoire = entry.runtime_data.memoire
+    assert memoire.souvenirs["lait"]["product_id"] == VITAVIE_PRODUIT
+    autre = {"product_id": "p-farine", "offer_id": "o", "nom": "Farine", "marque": None, "image": None}
+    memoire.souvenirs["farine"] = autre
+
+    # Retiré sur le site, aucune commande : l'article redevient à faire et le libellé n'est plus associé au produit.
+    cart = panier_du_site()
+    cart.lines = [line for line in cart.lines if line.product_id != VITAVIE_PRODUIT]
+    await _site(hass, auchan, entry, cart, OrderHistory([commande("AROM-1", jour=date(2026, 1, 1))]))
+
+    assert (await _statuts(hass))["Lait"] == "needs_action"
+    assert "lait" not in memoire.souvenirs
+    assert memoire.souvenirs["farine"] == autre  # les autres souvenirs sont gardés
+    assert lait in memoire.liens
+
+
+async def test_retrait_garde_un_souvenir_d_un_autre_produit(hass: HomeAssistant, auchan, liste, ecritures):
+    entry, _ = await _avec_un_envoi(hass, auchan)
+    memoire = entry.runtime_data.memoire
+    memoire.souvenirs["lait"] = {**memoire.souvenirs["lait"], "product_id": DEMI_ECREME}
+
+    cart = panier_du_site()
+    cart.lines = [line for line in cart.lines if line.product_id != VITAVIE_PRODUIT]
+    await _site(hass, auchan, entry, cart)
+
+    assert (await _statuts(hass))["Lait"] == "needs_action"
+    assert memoire.souvenirs["lait"]["product_id"] == DEMI_ECREME  # le souvenir ne désigne pas le produit sorti
+
+
 # --- détection de commande ------------------------------------------------------------------------------------------
 
 
@@ -166,6 +197,16 @@ async def test_commande_detectee_vide_les_coches(hass: HomeAssistant, auchan, li
     assert memoire.liens == {}
     assert memoire.commandes_vues == ["AROM-10"]
     assert memoire.attente_commande is None
+
+
+async def test_souvenir_garde_apres_commande(hass: HomeAssistant, auchan, liste, ecritures):
+    entry, _ = await _avec_un_envoi(hass, auchan)
+
+    await _site(hass, auchan, entry, panier_vide(), OrderHistory([commande("AROM-10", jour=aujourd_hui())]))
+
+    memoire = entry.runtime_data.memoire
+    assert memoire.liens == {}
+    assert memoire.souvenirs["lait"]["product_id"] == VITAVIE_PRODUIT  # produit commandé : souvenir gardé
 
 
 async def test_commande_de_la_veille_detectee(hass: HomeAssistant, auchan, liste, ecritures):

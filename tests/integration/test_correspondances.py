@@ -239,8 +239,8 @@ async def test_souvenir_en_tete(hass: HomeAssistant, auchan, liste, hass_storage
     )
 
     (article,) = _capteur(hass, entry).attributes["articles"]
-    assert article["etat"] == "favori"  # souvenir du libellé : envoi direct
-    assert [p["product_id"] for p in article["produits"]] == [LAIT_ENTIER, LAIT]
+    assert article["etat"] == "choix"  # deux favoris candidats : jamais d'envoi direct, même avec un souvenir
+    assert [p["product_id"] for p in article["produits"]] == [LAIT_ENTIER, LAIT]  # le souvenir en tête
 
 
 async def test_souvenir_hors_favoris(hass: HomeAssistant, auchan, liste, hass_storage):
@@ -347,12 +347,18 @@ async def test_recalcul_quand_les_favoris_changent(hass: HomeAssistant, auchan, 
 
 
 async def test_recalcul_quand_la_memoire_change(hass: HomeAssistant, auchan, liste):
-    await _ajouter(hass, "lait")
-    entry = await _charge_avec_liste(hass, auchan, favoris=_deux_laits())
-    assert _capteur(hass, entry).attributes["articles"][0]["etat"] == "choix"
+    await _ajouter(hass, "Papier toilette")
+    entry = await _charge_avec_liste(hass, auchan)
+    assert _capteur(hass, entry).attributes["articles"][0]["etat"] == "aucun"
 
     memoire = entry.runtime_data.memoire
-    memoire.souvenirs["lait"] = {"product_id": LAIT, "offer_id": "o", "nom": "Lait", "marque": None, "image": None}
+    memoire.souvenirs["papier toilette"] = {
+        "product_id": "p-papier",
+        "offer_id": "o",
+        "nom": "Papier",
+        "marque": None,
+        "image": None,
+    }
     memoire.async_notifier()
     await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -459,3 +465,91 @@ def test_calculer_ordre_de_la_liste():
     ]
 
     assert [a["uid"] for a in calculer(items, None, _favoris(), _memoire())] == ["b", "a"]
+
+
+# --- un seul produit possible : envoi direct ; deux ou plus : choix -------------------------------------------------
+
+
+def _ids(article: dict) -> list[str]:
+    return [p["product_id"] for p in article["produits"]]
+
+
+def test_deux_favoris_donne_choix():
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _deux_laits(), _memoire())
+
+    assert article["etat"] == "choix"
+    assert set(_ids(article)) == {LAIT, LAIT_ENTIER}
+
+
+def test_deux_favoris_et_souvenir_donne_choix_souvenir_en_tete():
+    souvenir = {"product_id": LAIT_ENTIER, "offer_id": "offre-lait-entier", "nom": "Lait entier", "marque": None}
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _deux_laits(), _memoire(souvenirs={"lait": {**souvenir, "image": None}}))
+
+    assert article["etat"] == "choix"
+    assert _ids(article) == [LAIT_ENTIER, LAIT]  # sans doublon
+
+
+def test_favori_et_souvenir_differents_donne_choix():
+    souvenir = {"product_id": "p-autre", "offer_id": "o-autre", "nom": "Autre lait", "marque": None, "image": None}
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire(souvenirs={"lait": souvenir}))
+
+    assert article["etat"] == "choix"
+    assert _ids(article) == ["p-autre", LAIT]  # le souvenir en tête, puis le favori candidat
+    assert [p["favori"] for p in article["produits"]] == [False, True]
+
+
+def test_favori_et_souvenir_favori_non_candidat_donne_choix():
+    # Souvenir : un autre favori, que les mots du libellé ne trouvent pas (choisi à la main).
+    souvenir = {"product_id": BAGUETTE, "offer_id": "o", "nom": "Baguette", "marque": None, "image": None}
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire(souvenirs={"lait": souvenir}))
+
+    assert article["etat"] == "choix"
+    assert _ids(article) == [BAGUETTE, LAIT]
+
+
+def test_un_seul_favori_donne_favori():
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire())
+
+    assert article["etat"] == "favori"
+    assert _ids(article) == [LAIT]
+
+
+def test_souvenir_identique_au_seul_favori_donne_favori():
+    souvenir = {"product_id": LAIT, "offer_id": "o", "nom": "Lait", "marque": None, "image": None}
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire(souvenirs={"lait": souvenir}))
+
+    assert article["etat"] == "favori"
+    assert _ids(article) == [LAIT]  # sans doublon
+
+
+def test_souvenir_seul_donne_favori():
+    souvenir = {"product_id": "p-papier", "offer_id": "o-papier", "nom": "Papier", "marque": None, "image": None}
+    items = [{"uid": "a", "summary": "Papier toilette", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire(souvenirs={"papier toilette": souvenir}))
+
+    assert article["etat"] == "favori"
+    assert _ids(article) == ["p-papier"]
+
+
+def test_souvenir_indisponible_et_un_favori_donne_favori():
+    # Un souvenir non envoyable ne compte pas : un seul produit possible, le favori, en tête.
+    souvenir = {"product_id": "p-autre", "offer_id": None, "nom": "Autre", "marque": None, "image": None}
+    items = [{"uid": "a", "summary": "lait", "status": "needs_action"}]
+
+    (article,) = calculer(items, None, _favoris(), _memoire(souvenirs={"lait": souvenir}))
+
+    assert article["etat"] == "favori"
+    assert _ids(article) == [LAIT, "p-autre"]

@@ -19,8 +19,10 @@
    une lecture de l'historique (commande puis nouveau panier commencé entre deux lectures). Commande déclenchante →
    comme en 2 ; sinon les commandes lues sont fusionnées, puis suivi normal.
 4. Suivi : un article lié dont le produit est au panier est coché ; sorti du panier, il redevient à faire s'il avait
-   été coché par l'intégration ; un article disparu de la liste perd son lien (pas si la liste revient vide : ce
-   peut être une resynchronisation). Rien n'est écrit dans la liste si elle montre déjà le bon état.
+   été coché par l'intégration, et le souvenir de son libellé (`memoire.souvenirs`) est oublié s'il désigne ce
+   produit (pas de commande : l'association n'est plus sûre) ; un article disparu de la liste perd son lien (pas si
+   la liste revient vide : ce peut être une resynchronisation). Rien n'est écrit dans la liste si elle montre
+   déjà le bon état.
 
 Rien de la liste, du panier ni d'Auchan dans les journaux : des comptes et des types d'exception seulement.
 """
@@ -38,6 +40,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import OPT_SHOPPING_LIST
+from .core.matching import normalize_label
 from .core.parsing.orders import sans_accents
 from .errors import executer
 
@@ -417,6 +420,20 @@ async def _async_suivre_les_liens(hass: HomeAssistant, liste: str, apres: Cart, 
             # Coché par l'intégration, sorti du panier : à faire de nouveau. Coché à la main : jamais touché.
             if not fait or await async_statut(hass, liste, uid, A_FAIRE):
                 lien["coche_par_nous"] = False
+                _oublier_le_souvenir(memoire, lien, item)
                 change = True
     if change:
         memoire.async_save()
+
+
+def _oublier_le_souvenir(memoire: Memoire, lien: dict[str, Any], item: dict[str, Any]) -> None:
+    """Produit sorti du panier hors commande : le libellé n'y est plus associé (souvenir oublié s'il le désigne).
+
+    Un souvenir n'est gardé que si le produit a été commandé (détection de commande) ou est encore au panier. Clés :
+    le libellé au moment de l'envoi et le libellé actuel de l'article.
+    """
+    for libelle in (lien.get("libelle"), item.get("summary")):
+        cle = normalize_label(str(libelle)) if libelle else ""
+        souvenir = memoire.souvenirs.get(cle) if cle else None
+        if isinstance(souvenir, dict) and str(souvenir.get("product_id")) == str(lien.get("product_id")):
+            del memoire.souvenirs[cle]
