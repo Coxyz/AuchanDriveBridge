@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from homeassistant.core import Event, EventStateChangedData, HomeAssistant
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .coordinator import AuchanConfigEntry
+    from .coordinator import AuchanConfigEntry, AuchanRuntime
 
 PARALLEL_UPDATES = 0  # lecture dans les coordinateurs : jamais de requête propre à une entité
 
@@ -45,7 +45,7 @@ def _attributs_cagnotte(loyalty: Loyalty) -> dict[str, Any] | None:
     }
 
 
-def _ligne(line: CartLine) -> dict[str, Any]:
+def _ligne(line: CartLine, favoris: frozenset[str]) -> dict[str, Any]:
     return {
         "line_id": line.line_id,
         "product_id": line.product_id,
@@ -60,19 +60,25 @@ def _ligne(line: CartLine) -> dict[str, Any]:
         "prix_unitaire": prix(line.unit_price),
         "prix_total": prix(line.total),
         "image": vignette(line.image),
+        # Produit dans la liste Auchan des favoris (derniers favoris lus) ; faux sans liste réglée ou favoris inconnus.
+        "favori": line.product_id in favoris,
     }
 
 
-def _attributs_panier(cart: Cart) -> dict[str, Any]:
-    """Détail du panier, dans son ordre : de quoi dessiner une carte (vignette, nom, quantité, prix)."""
-    return {"lignes": [_ligne(line) for line in cart.lines]}
+def _attributs_panier(cart: Cart, runtime: AuchanRuntime) -> dict[str, Any]:
+    """Détail du panier, dans son ordre : de quoi dessiner une carte (vignette, nom, quantité, prix, favori)."""
+    favoris = frozenset(p.product_id for p in runtime.favoris)
+    return {"lignes": [_ligne(line, favoris) for line in cart.lines]}
 
 
 @dataclass(frozen=True, kw_only=True)
 class AuchanSensorDescription(SensorEntityDescription):
     source: str  # coordinateur lu : « cart », « loyalty » ou « slot »
     value_fn: Callable[[Any], Any]
-    attrs_fn: Callable[[Any], dict[str, Any] | None] | None = None
+    # Attributs, d'après les données du coordinateur et le runtime de l'entrée (favoris).
+    attrs_fn: Callable[[Any, AuchanRuntime], dict[str, Any] | None] | None = None
+    # Attributs recalculés aussi quand les favoris changent (sans requête).
+    suit_les_favoris: bool = False
 
 
 SENSORS: tuple[AuchanSensorDescription, ...] = (
@@ -85,7 +91,7 @@ SENSORS: tuple[AuchanSensorDescription, ...] = (
         suggested_display_precision=2,
         # Sans carte de fidélité : pas de solde, l'état est « inconnu ».
         value_fn=lambda loyalty: _euros(loyalty.balance),
-        attrs_fn=_attributs_cagnotte,
+        attrs_fn=lambda loyalty, _runtime: _attributs_cagnotte(loyalty),
     ),
     AuchanSensorDescription(
         key="prochain_creneau",
@@ -110,6 +116,7 @@ SENSORS: tuple[AuchanSensorDescription, ...] = (
         # Somme des quantités demandées de chaque ligne (2 lots de lait + 1 pain = 3), pas le nombre de lignes.
         value_fn=lambda cart: sum(line.desired for line in cart.lines),
         attrs_fn=_attributs_panier,
+        suit_les_favoris=True,
     ),
 )
 
@@ -129,6 +136,21 @@ class AuchanSensor(AuchanEntity[Cart | Loyalty | NextSlot | None], SensorEntity)
     # l'historique. Seul ce capteur a un attribut `lignes`.
     _unrecorded_attributes = frozenset({"lignes"})
 
+    def __init__(self, coordinator: Any, entry: AuchanConfigEntry, description: AuchanSensorDescription) -> None:
+        super().__init__(coordinator, entry, description)
+        self._runtime = entry.runtime_data
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        favorites = self._runtime.favorites
+        if self.entity_description.suit_les_favoris and favorites is not None:
+            # Favoris changés (relecture horaire, `ajouter_favori`) : attributs recalculés sans requête.
+            self.async_on_remove(favorites.async_add_listener(self._sur_changement_des_favoris))
+
+    @callback
+    def _sur_changement_des_favoris(self) -> None:
+        self.async_write_ha_state()
+
     @property
     def native_value(self) -> Any:
         data = self.coordinator.data
@@ -141,7 +163,7 @@ class AuchanSensor(AuchanEntity[Cart | Loyalty | NextSlot | None], SensorEntity)
         data = self.coordinator.data
         if data is None or self.entity_description.attrs_fn is None:
             return None
-        return self.entity_description.attrs_fn(data)
+        return self.entity_description.attrs_fn(data, self._runtime)
 
 
 CORRESPONDANCES = SensorEntityDescription(key="correspondances", translation_key="correspondances")

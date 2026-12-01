@@ -1,5 +1,6 @@
-"""Actions du domaine : `auchan_drive.rechercher` (réponse seule), `auchan_drive.regler_quantite` et
-`auchan_drive.envoyer` (article de la liste de courses → panier).
+"""Actions du domaine : `auchan_drive.rechercher` (réponse seule), `auchan_drive.regler_quantite`,
+`auchan_drive.envoyer` (article de la liste de courses → panier) et `auchan_drive.ajouter_favori` (produit → liste
+Auchan des favoris).
 
 Enregistrées une fois pour le domaine (`async_setup`) ; chacune vise l'entrée chargée, ou celle de `config_entry_id`
 s'il y a plusieurs comptes. Toute requête passe par `run()` (verrou, rythme, blocage DataDome, session), et les
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
 SERVICE_RECHERCHER = "rechercher"
 SERVICE_REGLER_QUANTITE = "regler_quantite"
 SERVICE_ENVOYER = "envoyer"
+SERVICE_AJOUTER_FAVORI = "ajouter_favori"
 
 CONF_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_UID = "uid"
@@ -102,6 +104,12 @@ SCHEMA_ENVOYER = vol.Schema(
         # Produit choisi (les deux ensemble) ; sans eux, celui que propose le capteur « Correspondances ».
         vol.Inclusive(ATTR_PRODUCT_ID, "produit"): _IDENTIFIANT,
         vol.Inclusive(ATTR_OFFER_ID, "produit"): _IDENTIFIANT,
+    }
+)
+SCHEMA_AJOUTER_FAVORI = vol.Schema(
+    {
+        vol.Optional(CONF_CONFIG_ENTRY_ID): cv.string,
+        vol.Required(ATTR_PRODUCT_ID): _IDENTIFIANT,
     }
 )
 
@@ -297,6 +305,29 @@ async def _async_envoyer(call: ServiceCall) -> None:
                 await async_statut(hass, liste, uid, FAIT)  # type: ignore[arg-type]
 
 
+async def _async_ajouter_favori(call: ServiceCall) -> None:
+    """Produit → liste Auchan des favoris (option `liste_favoris`), s'il n'y est pas déjà ; favoris relus ensuite."""
+    hass = call.hass
+    entry = _entree(hass, call)
+    runtime = entry.runtime_data
+    favorites = runtime.favorites
+    if favorites is None:
+        raise erreur_de_saisie("aucune_liste_favoris")
+    product_id: str = call.data[ATTR_PRODUCT_ID]
+    # Déjà dans les favoris lus : rien à envoyer (aucune requête), c'est un succès.
+    if any(p.product_id == product_id for p in runtime.favoris):
+        return
+    list_id = favorites.list_id
+
+    def job(client: AuchanClient) -> None:
+        client.lists.add_product(list_id, product_id)
+
+    await executer(hass, entry, job, echec="echec_favori")
+    # Une lecture : le champ `favori` des lignes du panier et l'action `rechercher` voient le nouveau favori. Un échec
+    # de cette lecture garde les favoris d'avant (le coordinateur le journalise) ; l'ajout, lui, est fait.
+    await favorites.async_refresh()
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Enregistre les actions du domaine (une fois, au chargement de l'intégration)."""
@@ -309,3 +340,4 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(DOMAIN, SERVICE_REGLER_QUANTITE, _async_regler_quantite, schema=SCHEMA_REGLER_QUANTITE)
     hass.services.async_register(DOMAIN, SERVICE_ENVOYER, _async_envoyer, schema=SCHEMA_ENVOYER)
+    hass.services.async_register(DOMAIN, SERVICE_AJOUTER_FAVORI, _async_ajouter_favori, schema=SCHEMA_AJOUTER_FAVORI)

@@ -9,6 +9,9 @@ courses `todo`, liste Auchan de favoris), capteur « Correspondances », action 
 `rechercher`, suivi du panier (coche / décoche) et détection des commandes (vidage de la liste), logo dans `brand/`.
 **Essai réel à faire** sur la production, connectée au compte de test, **après la publication** de la 0.3.0 (fusion
 dans `main` et tag, avec l'accord de l'utilisateur).
+Version **0.4.0** (branche `feat/ajouter-favori`, pas encore fusionnée) : action `ajouter_favori` (produit → liste Auchan
+des favoris, `POST /wishlist/ajax/list-add-item/` **déduit du formulaire, jamais essayé**) et champ `favori` dans
+`lignes` (bouton « ☆ » de la carte personnelle).
 Statut : intégration (0.1) fusionnée dans `main`, essayée de bout en bout le 30/11/2026 dans une instance HA de
 développement avec le compte `dev`. Le POC (CLI, API FastAPI) a été supprimé : il reste dans l'historique git.
 
@@ -61,6 +64,7 @@ les rapports et les messages de commit.
 | Prochain créneau | `GET /fragment/slot?displayMode=JOURNEY_BUTTON` (crest `slot-renderer`, « Dès … ») | ✅ |
 | Listes de courses du compte | `GET /client/mes-listes-de-courses` (HTML : `data-list-id`, `data-list-name`) ; `GET /client/mes-listes-de-courses/<id>` : produits en vignettes `product-thumbnail` marquées `data-list="shopping_list_detail"` (même structure que la recherche) ; fixtures anonymisées `list_*.html` | ✅ (30/11, compte `dev`, lecture seule) |
 | Historique des commandes | `GET /client/mes-commandes?days=<n>` (HTML) : `li.t-orders__item` par commande, identifiant `AROM-<n>` (dans `data-fetch` ou le lien `/client/mes-commandes/AROM-<n>/<n>`), état `a-simplifiedState__label` (« Retirée », « Annulée » vus ; états en cours inconnus), date dans `p-order__reference` (« du <j> <mois> <aaaa> »), page vide `t-orders__empty` ; fixtures `orders_*.html` réduites et anonymisées (`orders_liste.html` tirée d'un vrai historique) | ✅ lecture seule ; **commande en cours non observée** |
+| Ajout à une liste du compte | `GET /wishlist/modal/add-to-list?productId=<id>` (crest `wishlist-renderer`) rend le formulaire `formAddToList` (`action="/wishlist/ajax/list-add-item/"`, champs cachés `productId`, `wishlistId`) ; l'intégration envoie `POST /wishlist/ajax/list-add-item/` en `x-www-form-urlencoded` + `X-Requested-With` (`ListsApi.add_product`) ; réponse inconnue : 2xx = succès | ⚠ **déduit, à confirmer** (formulaire lu le 01/12 ; POST jamais envoyé) |
 | Liste des créneaux | `GET /slot/days/21?orderUuid&consignmentId` : exige un **brouillon de commande** | ⚠ effet de bord, non utilisé |
 | Anti-bot | DataDome sur tout le site (`x-datadome: protected`) ; aucun blocage observé à faible volume | ✅ |
 
@@ -87,8 +91,9 @@ custom_components/auchan_drive/
   entity.py          entité de base (appareil « Auchan Drive <drive> », type service, translation_key)
   sensor.py          cagnotte, prochain_creneau, total_panier, articles_panier (somme des quantités) ;
                      articles_panier porte `lignes` (line_id, product_id, offer_id, nom, marque, conditionnement,
-                     quantite, disponible, prix_unitaire, prix_total en €, image) exclu de l'enregistreur
-                     (`_unrecorded_attributes`)
+                     quantite, disponible, prix_unitaire, prix_total en €, image, favori) exclu de l'enregistreur
+                     (`_unrecorded_attributes`) ; `favori` = produit dans les favoris du coordinateur (faux s'ils sont
+                     inconnus), recalculé sans requête quand les favoris changent (le capteur écoute leur coordinateur)
   binary_sensor.py   session (connectivity, diagnostic ; off si la lecture du panier échoue ou si bloqué)
   todo.py            « Panier Auchan » : modifier « ×N » (≤ 12, ×0 retire), cocher / supprimer = retirer ;
                      pas de création
@@ -122,7 +127,10 @@ custom_components/auchan_drive/
                      lecture par mise à jour du panier ; `ecriture_ha` (coordinator) distingue les écritures de HA
   sensor.py (suite)  capteur `correspondances` (attribut `articles` non enregistré), recalculé sans requête Auchan
   services.py (suite) action `envoyer` (`uid`, produit facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;
-                     article coché) ; `rechercher` met les favoris en tête (champ `favori`)
+                     article coché) ; `rechercher` met les favoris en tête (champ `favori`) ; `ajouter_favori`
+                     (`product_id` → liste de l'option `liste_favoris` ; non réglée → `aucune_liste_favoris` sans
+                     requête ; déjà favori → rien envoyé ; sinon `add_product` via `executer` (`echec_favori`), puis
+                     une relecture du coordinateur des favoris)
   brand/             `icon.png`, `icon@2x.png` (logo servi par HA)
   repairs.py         réparation DataDome : « Valider » retire l'option `blocked` et recharge l'entrée
   diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte)
@@ -134,7 +142,8 @@ custom_components/auchan_drive/
     session.py       user_info, keep_alive (force-refresh)
     cart.py          CartApi (get, update groupé) ; cart_service.py : set_quantity (relit avant d'écrire)
     catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon)
-    lists.py         ListsApi (lists, products) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
+    lists.py         ListsApi (lists, products, add_product : POST formulaire, 2xx = succès, 401 → NotAuthenticated,
+                     ≥ 400 → ApiError, autre → SchemaChanged) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
                      inconnue : `OrderHistory(unknown=True)`) ; matching.py : normalize_label, candidates (pur)
     account.py       drive (/journey), fidélité, prochain créneau
     client.py        AuchanClient (façade) ; models.py, errors.py, limits.py (12 par ligne)
@@ -212,6 +221,8 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
    puis essai sur la production connectée au compte de test (vérifier le compte du navigateur) : réglages, `envoyer`
    (favori, choix, aucun), suivi coche / décoche, détection d'une commande réelle (le format d'une commande en cours
    et la date de `p-order__reference` ne sont connus que par des captures). Panier du compte de test vide à la fin.
+   Avec la 0.4.0 : `ajouter_favori` sur le compte `dev` (format du POST et de sa réponse à confirmer ; produit ajouté
+   pour l'essai à retirer ensuite, règle 3).
 2. **Déconnexions à comprendre** (30/11 et 01/12) : confirmer qu'une connexion ou une déconnexion sur le site avec le
    même compte ferme la session d'HA (journaux debug), puis décider d'un correctif ou d'une consigne d'usage.
 3. **Mise à jour 0.2.0 / 0.3.0** en production **par l'utilisateur**, via HACS ; la carte personnelle est posée ensuite.

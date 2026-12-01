@@ -212,7 +212,8 @@ d'articles). Non observé : la réponse d'Auchan à un lot qui mélange un artic
 | GET | `/client/accueil`, `/client/panel`, `/customer/modal/address` | Compte | 👁️ |
 | GET | `api.auchan.fr/checkout/v1/customer/addresses` | Adresses (`orderId`, `consignmentId` facultatifs) | 👁️ |
 | GET | `/wishlist/ajax/configuration` | Config des listes (endpoints, messages) | 🟢 |
-| GET | `/wishlist/modal/add-to-list?productId=` | Fenêtre « ajouter à une liste » | 👁️ |
+| GET | `/wishlist/modal/add-to-list?productId=` | Fenêtre « ajouter à une liste » (crest `wishlist-renderer`) : formulaire `formAddToList` | 🟢 (01/12, lecture) |
+| POST | `/wishlist/ajax/list-add-item/` | **Ajouter un produit à une liste** (`ListsApi.add_product`) ; format déduit du formulaire, **à confirmer** (voir § 8) | ⚠ déduit |
 | ? | `/wishlist/ajax/add-to-save-for-later`, `/wishlist/ajax/list-remove-item`, `/wishlist/fragment/save-for-later` | Mettre de côté, retirer d'une liste | 👁️ |
 | GET | `api.auchan.fr/checkout/v1/customer/wishlists` | **Listes de courses** du compte | 👁️ / 🔐 |
 | POST | `api.auchan.fr/checkout/v1/customer/wishlists` | Créer une liste | 👁️ |
@@ -318,7 +319,8 @@ Gravitee est publique, servie par la configuration du site : ne jamais la coder 
 | Favoris (page) | `GET /client/mes-produits-preferes` | HTML |
 | Favoris par rayon | `GET /wishlist/ajax/category/{nodeId}?activeContexts&newFav` (ex. `n10`, `n12`, `n13`) | Fragment HTML avec les mêmes vignettes produit que la recherche : `parse_search` réutilisable |
 | Favoris (carrousels) | `GET /wishlist/fragment/carousel/cart`, `GET /wishlist/fragment/save-for-later` | Fragment HTML |
-| Ajouter à une liste | `/wishlist/modal/add-to-list?productId=` (d'après `/wishlist/ajax/configuration`) | Modale HTML |
+| Ajouter à une liste (fenêtre) | `GET /wishlist/modal/add-to-list?productId=` avec `Accept: application/crest` et `X-Crest-Renderer: wishlist-renderer` (lu le 01/12, lecture seule) | Fragment HTML : `<form class="formAddToList" action="/wishlist/ajax/list-add-item/" method="POST">`, champs cachés `productId` et `wishlistId` (identifiant de la liste, le même que `data-list-id`) |
+| Ajouter à une liste (envoi) | `POST /wishlist/ajax/list-add-item/`, corps `application/x-www-form-urlencoded` `productId=…&wishlistId=…`, en-tête `X-Requested-With: XMLHttpRequest` (`ListsApi.add_product`) | **Déduit du formulaire, jamais envoyé** : format du corps et de la réponse à confirmer par l'essai réel. L'intégration tient tout 2xx pour un succès (corps ignoré), 401 pour une session perdue, ≥ 400 pour une erreur, et ne compte pas une redirection comme un succès. Messages d'erreur du site (`error-add`, `401` : connexion requise) dans `GET /wishlist/ajax/configuration` (JSON) |
 | Listes de courses | `GET /client/mes-listes-de-courses` | HTML : un bouton par liste avec `data-list-id` et `data-list-name` (utilisé par `ListsApi.lists`) |
 | Produits d'une liste | `GET /client/mes-listes-de-courses/{id}` | HTML : vignettes produit `data-list="shopping_list_detail"`, même structure que la recherche (`ListsApi.products`) |
 | Historique des commandes | `GET /client/mes-commandes?days={n}` (filtres du site : 10, 30, 90, 180 ; `?year=`) | HTML : `li.t-orders__item` avec `data-fetch="/customer/async/orders/details/AROM-{n}/{n}/false"`, lien `/client/mes-commandes/AROM-{n}/{n}`, état `span.a-simplifiedState__label` (« Retirée », « Annulée ») ; page vide `t-orders__empty` / `o-noOrders` (utilisé par `OrdersApi.recent`) |

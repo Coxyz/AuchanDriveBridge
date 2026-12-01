@@ -135,6 +135,12 @@
     },
     "choix_necessaire": {
       "message": "No sure product for this item: pick one from the search."
+    },
+    "aucune_liste_favoris": {
+      "message": "No Auchan favourites list is set: choose one in the Auchan Drive options, then try again."
+    },
+    "echec_favori": {
+      "message": "The product could not be added to the Auchan favourites. Try again later."
     }
   },
   "issues": {
@@ -239,6 +245,20 @@
         "offer_id": {
           "name": "Offer",
           "description": "Identifier of the chosen product's offer (with the product)."
+        }
+      }
+    },
+    "ajouter_favori": {
+      "name": "Add to favourites",
+      "description": "Adds a product to the Auchan account's favourites list (the one set in the options), if it is not already there; the favourites are read again right after.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Auchan Drive account to use; optional when there is only one."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "Product identifier (product_id of a cart line or a search result)."
         }
       }
     }

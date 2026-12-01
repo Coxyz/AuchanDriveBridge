@@ -58,3 +58,14 @@ envoyer:
     offer_id:
       selector:
         text:
+
+ajouter_favori:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: auchan_drive
+    product_id:
+      required: true
+      selector:
+        text:

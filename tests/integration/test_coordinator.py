@@ -123,7 +123,9 @@ def _client(auchan: FauxAuchan, transport: FauxTransport):
         ),
         cart=SimpleNamespace(get=methode("cart", Cart(cart_id="panier", version=1, lines=[], total=Money(0)))),
         catalog=SimpleNamespace(search=methode("search", [])),
-        lists=SimpleNamespace(lists=methode("lists", []), products=methode("list_products", [])),
+        lists=SimpleNamespace(
+            lists=methode("lists", []), products=methode("list_products", []), add_product=methode("list_add")
+        ),
         orders=SimpleNamespace(recent=methode("orders", OrderHistory([]))),
     )
 

@@ -5,7 +5,8 @@ modifiable, la cagnotte Waaoh!, le prochain créneau de retrait et l'état de la
 le détail du panier avec la photo de chaque article, et deux actions pour chercher un produit et régler sa quantité
 dans le panier (scripts, automatisations, cartes de dashboard). Depuis la version **0.3.0** : le lien avec ta liste
 de courses de Home Assistant (tes articles passent au panier en un geste, **tes favoris Auchan d'abord**, et la liste se
-vide quand tu as commandé sur le site).
+vide quand tu as commandé sur le site). Depuis la version **0.4.0** : ajouter un article du panier à tes favoris
+Auchan (action `ajouter_favori`, champ `favori` des lignes du panier).
 
 > Projet personnel, **non affilié à Auchan**. Il lit les pages et les routes internes du site, qui peuvent changer
 > sans prévenir. **L'intégration ne commande pas, ne paie pas, ne réserve aucun créneau et n'entre jamais dans le
@@ -85,6 +86,7 @@ Le capteur **Articles dans le panier** porte l'attribut `lignes`, une ligne par 
 | `quantite_disponible` | Quantité qu'Auchan garde : inférieure à `quantite` quand le stock est limité |
 | `prix_unitaire`, `prix_total` | Prix d'un article (avant remises) et de la ligne (remises et bons déduits), en € (nombres) |
 | `image` | URL de la photo sur le CDN public d'Auchan, en vignette (`?width=160&format=jpg`) ; vide sans photo |
+| `favori` | `true` si le produit est dans ta liste Auchan de favoris (dernière lecture) ; `false` sans liste de favoris réglée ou tant qu'elle n'a pas été lue. Recalculé sans requête quand les favoris changent |
 
 Cet attribut n'est **pas enregistré** dans l'historique (exclu de l'enregistreur) : il change à chaque relecture.
 
@@ -271,6 +273,26 @@ L'action met le produit au panier avec la quantité **`max(actuelle, 1)`** (un p
 aucun doublon), **retient le lien** article ↔ produit (c'est lui qui coche et décoche ensuite) et le **souvenir** pour ce
 libellé, puis **coche l'article**. Elle est refusée sans requête si la liste de courses n'est pas réglée ou illisible,
 ou si l'article n'est plus dans la liste.
+
+### `auchan_drive.ajouter_favori`
+
+| Champ | Contenu |
+|---|---|
+| `product_id` | Celui d'une ligne de `lignes` (ou d'un résultat de `rechercher`) |
+| `config_entry_id` | Facultatif |
+
+Ajoute le produit à **ta liste Auchan de favoris** (celle des réglages), puis relit les favoris : le champ `favori` des
+lignes du panier et la recherche le montrent aussitôt. Un produit **déjà** dans les favoris n'envoie rien (succès sans
+requête). Sans liste de favoris réglée, l'action est refusée sans requête. Pratique pour un bouton « ☆ » sur la photo
+d'un article du panier, affiché quand `favori` vaut `false` :
+
+```yaml
+action: auchan_drive.ajouter_favori
+data:
+  product_id: "{{ ligne.product_id }}"
+```
+
+> L'ajout reprend le formulaire « Ajouter à une liste » du site ; il n'a pas encore été essayé sur un vrai compte.
 
 ### Exemple : chercher un produit et l'ajouter
 

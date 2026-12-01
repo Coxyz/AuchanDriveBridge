@@ -1,9 +1,11 @@
 """Listes de courses du compte : index, produits d'une liste (fixtures anonymisées) et `ListsApi` (respx)."""
 
+import urllib.parse
+
 import pytest
 import respx
 
-from custom_components.auchan_drive.core.errors import NotAuthenticated, SchemaChanged
+from custom_components.auchan_drive.core.errors import ApiError, NotAuthenticated, SchemaChanged
 from custom_components.auchan_drive.core.models import Money, ShoppingList
 from custom_components.auchan_drive.core.parsing.lists import parse_list_products, parse_lists
 from tests.fakes import make_http_client
@@ -72,6 +74,50 @@ def test_list_redirige_vers_connexion(mock_site):
         hors_site.get("https://compte.auchan.fr/login").respond(200, text="<html>connexion</html>")
         with pytest.raises(NotAuthenticated):
             make_http_client().lists.lists()
+
+
+PRODUIT = "11111111-2222-3333-4444-555555555555"
+
+
+def test_ajouter_un_produit_a_une_liste(mock_site):
+    route = mock_site.post("/wishlist/ajax/list-add-item/").respond(200, json={"ok": True})
+
+    assert make_http_client().lists.add_product(LISTE, PRODUIT) is None
+
+    requete = route.calls.last.request
+    # Envoi du formulaire `formAddToList` du site, en AJAX.
+    assert requete.headers["content-type"] == "application/x-www-form-urlencoded"
+    assert requete.headers["x-requested-with"] == "XMLHttpRequest"
+    assert urllib.parse.parse_qs(requete.content.decode()) == {"productId": [PRODUIT], "wishlistId": [LISTE]}
+
+
+def test_ajouter_un_produit_reponse_html_toleree(mock_site):
+    # Format de la réponse inconnu : tout 2xx est un succès, corps HTML ou vide compris.
+    mock_site.post("/wishlist/ajax/list-add-item/").respond(200, text="<div>Ajouté à la liste</div>")
+
+    make_http_client().lists.add_product(LISTE, PRODUIT)
+
+
+def test_ajouter_un_produit_redirection_non_comptee_comme_succes(mock_site):
+    mock_site.post("/wishlist/ajax/list-add-item/").respond(302, headers={"location": "/"})
+
+    with pytest.raises(SchemaChanged):
+        make_http_client().lists.add_product(LISTE, PRODUIT)
+
+
+def test_ajouter_un_produit_session_perdue(mock_site):
+    mock_site.post("/wishlist/ajax/list-add-item/").respond(401, json={"message": "connexion requise"})
+
+    with pytest.raises(NotAuthenticated):
+        make_http_client().lists.add_product(LISTE, PRODUIT)
+
+
+def test_ajouter_un_produit_erreur_du_site(mock_site):
+    mock_site.post("/wishlist/ajax/list-add-item/").respond(500, text="<html>erreur</html>")
+
+    with pytest.raises(ApiError) as info:
+        make_http_client().lists.add_product(LISTE, PRODUIT)
+    assert info.value.status == 500
 
 
 def test_list_produits_redirige_vers_connexion(mock_site):

@@ -31,7 +31,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Actions du domaine (`rechercher`, `regler_quantite`, `envoyer`) : enregistrées une fois, pour chaque entrée."""
+    """Actions du domaine (`rechercher`, `regler_quantite`, `envoyer`, `ajouter_favori`) : enregistrées une fois,
+    pour chaque entrée."""
     from .services import async_setup_services
 
     async_setup_services(hass)

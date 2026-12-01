@@ -135,6 +135,12 @@
     },
     "choix_necessaire": {
       "message": "Aucun produit sûr pour cet article : choisis-en un dans la recherche."
+    },
+    "aucune_liste_favoris": {
+      "message": "Aucune liste Auchan de favoris réglée : choisis-la dans les options d'Auchan Drive, puis réessaie."
+    },
+    "echec_favori": {
+      "message": "Le produit n'a pas pu être ajouté aux favoris Auchan. Réessaie plus tard."
     }
   },
   "issues": {
@@ -239,6 +245,20 @@
         "offer_id": {
           "name": "Offre",
           "description": "Identifiant de l'offre du produit choisi (avec le produit)."
+        }
+      }
+    },
+    "ajouter_favori": {
+      "name": "Ajouter aux favoris",
+      "description": "Ajoute un produit à la liste Auchan des favoris du compte (celle réglée dans les options), s'il n'y est pas déjà ; les favoris sont relus aussitôt.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Auchan Drive à utiliser ; facultatif s'il n'y en a qu'un."
+        },
+        "product_id": {
+          "name": "Produit",
+          "description": "Identifiant du produit (product_id d'une ligne du panier ou d'un résultat de recherche)."
         }
       }
     }

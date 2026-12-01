@@ -211,6 +211,7 @@ async def test_lignes_du_panier_en_attribut(hass: HomeAssistant, auchan):
             "prix_unitaire": 6.81,
             "prix_total": 5.71,
             "image": "https://cdn.auchan.fr/media/S010000000413VVPRIMARY_0x0/B2CD/?width=160&format=jpg",
+            "favori": False,  # aucune liste de favoris réglée
         },
         {
             "line_id": "9684ccb4-a557-420b-bb93-2df1a51b9b46",
@@ -224,6 +225,7 @@ async def test_lignes_du_panier_en_attribut(hass: HomeAssistant, auchan):
             "prix_unitaire": 7.59,
             "prix_total": 7.59,
             "image": None,
+            "favori": False,
         },
     ]
 
