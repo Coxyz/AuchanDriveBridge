@@ -163,3 +163,13 @@ def test_fixtures_de_recherche_anonymisees(load_fixture, fichier):
     # Drive de l'en-tête : jamais celui du compte.
     entete = re.findall(r'class="context-header__pos"[^>]*>([^<]*)<', html)
     assert all(nom.strip() == "Auchan Drive Exemple" for nom in entete)
+
+
+def test_rechercher_prend_la_photo_du_produit_pas_un_pictogramme(load_fixture):
+    # La vignette du site commence souvent par des pictogrammes (labels, origine) : seule l'image PRIMARY est la photo.
+    for name in ("search_lait.html", "search_redirect.html"):
+        produits = parse_search(load_fixture(name))
+        assert produits
+        for p in produits:
+            assert p.image is None or "PRIMARY" in p.image, (p.name, p.image)
+        assert sum(p.image is not None for p in produits) == len(produits)

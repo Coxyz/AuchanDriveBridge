@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 from ..errors import SchemaChanged
 from ..models import Product
 from ._html import REF_RE, price_cents
-from ._images import image_url, media_ids
+from ._images import product_image
 
 # Présent dans toute page de recherche (résultats ou page rayon), même sans aucune vignette.
 _SEARCH_PAGE_MARKER = "G.configuration.searchPages"
@@ -47,7 +47,6 @@ def parse_search(html: str) -> list[Product]:
         ref = REF_RE.search(href or "")
         classes = art.get("class") or []
         stock_raw = selector.get("data-stock") if selector else None
-        images = media_ids(str(art))
 
         products[product_id] = Product(
             product_id=product_id,
@@ -65,6 +64,6 @@ def parse_search(html: str) -> list[Product]:
             stock=int(stock_raw) if stock_raw and stock_raw.isdigit() else None,
             reference=ref.group(1) if ref else None,
             url=href,
-            image=image_url(images[0]) if images else None,
+            image=product_image(str(art)),
         )
     return list(products.values())
