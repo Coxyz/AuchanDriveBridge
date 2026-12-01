@@ -44,5 +44,5 @@ autre date dans les pages de commandes, identifiant de liste factice.
 
 `loyalty_infos_carte.html` et `loyalty_page_carte.html` sont **synthétiques** : le compte jetable n'a
 pas de carte de fidélité. Ils reproduisent la structure lue par `parse_loyalty` (cagnotte, date, numéro de
-carte factice de 13 chiffres ; bons `.vouchers-summary`, défis `.challenges-card`). À vérifier contre le
-vrai HTML d'un compte avec carte.
+carte factice de 13 chiffres ; bons `.vouchers-summary`, défis `.challenges-card`). Le 01/12/2026, la
+cagnotte d'un vrai compte avec carte a été lue correctement par l'intégration : la structure synthétique tient.

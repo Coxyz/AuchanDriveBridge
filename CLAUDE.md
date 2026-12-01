@@ -4,16 +4,15 @@ Intégration Home Assistant **non officielle** pour Auchan Drive (auchan.fr), in
 `custom_components/auchan_drive/`. Liste « Panier Auchan » modifiable, cagnotte, prochain créneau, session ; depuis
 la version **0.2.0** (fusionnée dans `main`, tag `v0.2.0`, essai réel fait le 30/11/2026) : attribut `lignes`
 (détail du panier avec photos) et actions `auchan_drive.rechercher` / `auchan_drive.regler_quantite`.
-Version **0.3.0** (branche `feat/keep-favoris`, **pas encore fusionnée** dans `main`) : réglages de l'entrée (liste de
-courses `todo`, liste Auchan de favoris), capteur « Correspondances », action `envoyer`, champ `favori` dans
-`rechercher`, suivi du panier (coche / décoche) et détection des commandes (vidage de la liste), logo dans `brand/`.
-**Essai réel à faire** sur la production, connectée au compte de test, **après la publication** de la 0.3.0 (fusion
-dans `main` et tag, avec l'accord de l'utilisateur).
-Version **0.4.0** (branche `feat/ajouter-favori`, pas encore fusionnée) : action `ajouter_favori` (produit → liste Auchan
-des favoris, `POST /wishlist/ajax/list-add-item/` **déduit du formulaire, jamais essayé**) et champ `favori` dans
-`lignes` (bouton « ☆ » de la carte personnelle).
-Statut : intégration (0.1) fusionnée dans `main`, essayée de bout en bout le 30/11/2026 dans une instance HA de
-développement avec le compte `dev`. Le POC (CLI, API FastAPI) a été supprimé : il reste dans l'historique git.
+Version **0.3.x** (tags `v0.3.0`, `v0.3.1`) : réglages de l'entrée (liste de courses `todo`, liste Auchan de favoris),
+capteur « Correspondances », action `envoyer`, champ `favori` dans `rechercher`, suivi du panier (coche / décoche),
+détection des commandes (vidage de la liste), logo dans `brand/` ; essai réel fait le 01/12/2026 (envoi d'un favori,
+coche puis décoche au retrait). Version **0.4.0** (tag `v0.4.0`) : action `ajouter_favori` et champ `favori` dans
+`lignes` (bouton « ☆ » de la carte personnelle) ; essai réel réussi le 01/12/2026.
+Statut : **la production est connectée au vrai compte de l'utilisateur depuis le 01/12/2026** (même drive qu'avant,
+mêmes noms d'entités) ; journaux debug de l'intégration encore actifs en production (suivi des déconnexions). Le POC
+(CLI, API FastAPI) a été supprimé : il reste dans l'historique git. Fusion dans `main`, push et tag : l'utilisateur les
+autorise sans redemander (01/12/2026).
 
 Une **carte de dashboard personnelle** (panier avec photos, − / +, recherche et ajout) existe dans l'installation de
 l'utilisateur, **hors du dépôt** : elle s'appuie sur `lignes` et les deux actions. Ne pas l'ajouter au dépôt ; garder
@@ -60,11 +59,11 @@ les rapports et les messages de commit.
 | Entretien de session | `GET /auth/force-refresh` renouvelle le jeton (≈ 35 min) **et** le cookie `connect.sid` (24 h, glissant) | ✅ ; durée maximale côté Keycloak **inconnue** |
 | Drive du compte | `GET /journey` | ✅ |
 | Panier | `GET /cart` ; `POST /cart/update` en **quantité cible** ; retrait = `desiredQuantity: 0` **+ `id` de la ligne** (sinon 500) | ✅ |
-| Fidélité | `GET /client/accueil/loyalty-infos` (crest) + `GET /fidelite/accueil` | ✅ |
+| Fidélité | `GET /client/accueil/loyalty-infos` (crest) + `GET /fidelite/accueil` | ✅ ; cagnotte « avec carte » lue sur le vrai compte le 01/12 (fixtures `loyalty_*_carte.html` restées synthétiques) |
 | Prochain créneau | `GET /fragment/slot?displayMode=JOURNEY_BUTTON` (crest `slot-renderer`, « Dès … ») | ✅ |
 | Listes de courses du compte | `GET /client/mes-listes-de-courses` (HTML : `data-list-id`, `data-list-name`) ; `GET /client/mes-listes-de-courses/<id>` : produits en vignettes `product-thumbnail` marquées `data-list="shopping_list_detail"` (même structure que la recherche) ; fixtures anonymisées `list_*.html` | ✅ (30/11, compte `dev`, lecture seule) |
 | Historique des commandes | `GET /client/mes-commandes?days=<n>` (HTML) : `li.t-orders__item` par commande, identifiant `AROM-<n>` (dans `data-fetch` ou le lien `/client/mes-commandes/AROM-<n>/<n>`), état `a-simplifiedState__label` (« Retirée », « Annulée » vus ; états en cours inconnus), date dans `p-order__reference` (« du <j> <mois> <aaaa> »), page vide `t-orders__empty` ; fixtures `orders_*.html` réduites et anonymisées (`orders_liste.html` tirée d'un vrai historique) | ✅ lecture seule ; **commande en cours non observée** |
-| Ajout à une liste du compte | `GET /wishlist/modal/add-to-list?productId=<id>` (crest `wishlist-renderer`) rend le formulaire `formAddToList` (`action="/wishlist/ajax/list-add-item/"`, champs cachés `productId`, `wishlistId`) ; l'intégration envoie `POST /wishlist/ajax/list-add-item/` en `x-www-form-urlencoded` + `X-Requested-With` (`ListsApi.add_product`) ; réponse inconnue : 2xx = succès | ⚠ **déduit, à confirmer** (formulaire lu le 01/12 ; POST jamais envoyé) |
+| Ajout à une liste du compte | `GET /wishlist/modal/add-to-list?productId=<id>` (crest `wishlist-renderer`) rend le formulaire `formAddToList` (`action="/wishlist/ajax/list-add-item/"`, champs cachés `productId`, `wishlistId`) ; l'intégration envoie `POST /wishlist/ajax/list-add-item/` en `x-www-form-urlencoded` + `X-Requested-With` (`ListsApi.add_product`) ; réponse inconnue : 2xx = succès | ✅ (01/12, essai réel depuis HA : produit ajouté à la liste) ; corps de la réponse non exploité |
 | Liste des créneaux | `GET /slot/days/21?orderUuid&consignmentId` : exige un **brouillon de commande** | ⚠ effet de bord, non utilisé |
 | Anti-bot | DataDome sur tout le site (`x-datadome: protected`) ; aucun blocage observé à faible volume | ✅ |
 
@@ -211,37 +210,33 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
 - `prix_total` d'une ligne déduit remises et bons : il peut être inférieur à `prix_unitaire`.
 - Le navigateur utilisé pour les essais (voir `CLAUDE.local.md`) peut être connecté à un autre compte que `dev` :
   **vérifier le compte avant tout essai** réel (jamais d'essai avec le vrai).
+- La **production utilise le vrai compte** : aucun essai par elle (actions, écritures) sans accord explicite de
+  l'utilisateur ; les essais réels passent par l'instance HA de développement et le compte `dev`.
 - **Déconnexions** observées (30/11 et 01/12) : elles suivent une connexion ou une déconnexion sur le site avec le même
   compte, qui semble fermer les autres sessions. Hypothèse en cours d'étude, pas de correctif.
 - Pièges de la machine de développement (shell, hooks, outils) : `CLAUDE.local.md`.
 
 ## Ce qui reste à faire (par priorité)
 
-1. **Publication puis essai réel de la 0.3.0** : fusion dans `main` et tag `v0.3.0` avec l'accord de l'utilisateur,
-   puis essai sur la production connectée au compte de test (vérifier le compte du navigateur) : réglages, `envoyer`
-   (favori, choix, aucun), suivi coche / décoche, détection d'une commande réelle (le format d'une commande en cours
-   et la date de `p-order__reference` ne sont connus que par des captures). Panier du compte de test vide à la fin.
-   Avec la 0.4.0 : `ajouter_favori` sur le compte `dev` (format du POST et de sa réponse à confirmer ; produit ajouté
-   pour l'essai à retirer ensuite, règle 3).
+1. **Détection d'une commande réelle** : à observer à la prochaine commande de l'utilisateur (état d'une commande en
+   cours, date de `p-order__reference`, vidage de la liste Keep). Correctif éventuel ensuite.
 2. **Déconnexions à comprendre** (30/11 et 01/12) : confirmer qu'une connexion ou une déconnexion sur le site avec le
-   même compte ferme la session d'HA (journaux debug), puis décider d'un correctif ou d'une consigne d'usage.
-3. **Mise à jour 0.2.0 / 0.3.0** en production **par l'utilisateur**, via HACS ; la carte personnelle est posée ensuite.
-4. **Déploiement** en production **par l'utilisateur**, via HACS (dépôt personnalisé), puis connexion avec le
-   vrai compte.
-5. **Ajout libre** dans la liste « Panier Auchan » (taper « lait » pour l'ajouter) : la synchro de la liste de courses
-   (0.3.0) est faite, il reste à décider si l'ajout libre passe par les favoris et la recherche.
-6. **Notifications** actionnables : choix d'un produit, connexion humaine nécessaire, blocage DataDome.
-7. **Fixtures synthétiques** : vérifier `tests/fixtures/loyalty_*_carte.html` (fidélité « avec carte ») contre le
-   HTML réel du vrai compte, en **lecture seule**.
-8. **Durée de vie maximale de la session** : noter combien de jours la session tient avec l'entretien
+   même compte ferme la session d'HA (journaux debug en production), puis décider d'un correctif ou d'une consigne ;
+   couper ensuite les journaux debug.
+3. **Durée de vie maximale de la session** : noter combien de jours la session tient avec l'entretien
    `force-refresh` avant de demander une ré-authentification.
-9. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
+4. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
    créneaux (brouillon de commande : action explicite seulement), `api.auchan.fr` (règle 6), serveur MCP.
+
+Écartés par l'utilisateur (01/12/2026) : notifications (une coupure se verra à l'usage), « Mes produits
+préférés » gérés par Auchan comme source de favoris (page vide ; on garde une liste du compte), ajout libre dans la liste
+« Panier Auchan » (la recherche de la carte et la liste de courses le couvrent).
 
 ## Historique
 
 - POC HTTP pur puis API FastAPI (24–27/11/2026), fusionnés dans `main`, puis remplacés par l'intégration.
 - 0.3.0 (liste de courses, favoris, commandes) : branche **`feat/keep-favoris`**, 5 tâches ; cartes personnelles hors
-  dépôt (`tp-ext-auchan`, `tp-ext-keep-auchan`).
+  dépôt (`tp-ext-auchan`, `tp-ext-keep-auchan`). 0.3.1 : souvenir oublié au retrait, choix dès deux produits possibles.
+  0.4.0 : ajout aux favoris.
 - Intégration : branche **`feat/integration-ha`** (7 tâches, dont l'essai réel dans HA le 30/11/2026). Conception
   et plan : hors dépôt (emplacement dans `CLAUDE.local.md`).
