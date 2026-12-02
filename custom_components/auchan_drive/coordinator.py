@@ -105,6 +105,9 @@ class AuchanRuntime:
     recherches: dict[str, tuple[float, dict[str, Any]]] = field(default_factory=dict)
     # Instants (`time.monotonic()`) des recherches envoyées à Auchan dans la dernière minute (le cache ne compte pas).
     recherches_envoyees: list[float] = field(default_factory=list)
+    # Cache de l'action « detail » : product_id → (`time.monotonic()` de la lecture, réponse). Vidé au déchargement ;
+    # jamais écrit sur disque.
+    fiches: dict[str, tuple[float, dict[str, Any]]] = field(default_factory=dict)
     # Vrai pendant une écriture du panier par HA (`regler_quantite`, `envoyer`, liste « Panier Auchan ») et pour la
     # mise à jour du panier qui la suit : un panier vidé par HA n'est pas une commande passée sur le site. Compteur :
     # deux écritures simultanées (deux actions) ne s'effacent pas l'une l'autre.

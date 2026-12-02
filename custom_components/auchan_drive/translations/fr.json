@@ -153,6 +153,12 @@
     },
     "favoris_automatiques": {
       "message": "Les favoris viennent de « Mes produits préférés », qu'Auchan tient lui-même : rien ne peut y être ajouté. Choisis une liste du compte dans les options d'Auchan Drive pour ajouter des favoris."
+    },
+    "produit_introuvable": {
+      "message": "Ce produit est introuvable sur le site d'Auchan."
+    },
+    "echec_detail": {
+      "message": "La fiche produit n'a pas pu être lue. Réessaie plus tard."
     }
   },
   "issues": {
@@ -271,6 +277,24 @@
         "product_id": {
           "name": "Produit",
           "description": "Identifiant du produit (product_id d'une ligne du panier ou d'un résultat de recherche)."
+        }
+      }
+    },
+    "detail": {
+      "name": "Fiche produit",
+      "description": "Renvoie la fiche d'un produit du catalogue Auchan, comme sur la page du site : nom, marque, conditionnement, prix, images, Nutri-Score, note et nombre d'avis, description, caractéristiques, valeurs nutritionnelles, EAN et adresse de la page. Réponse gardée 1 heure par produit.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Auchan Drive à utiliser ; facultatif s'il n'y en a qu'un."
+        },
+        "product_id": {
+          "name": "Produit",
+          "description": "Identifiant du produit (champ « product_id » d'une ligne du panier ou de « rechercher »)."
+        },
+        "reference": {
+          "name": "Référence",
+          "description": "Référence de la fiche (champ « reference » de « rechercher », par exemple « C1163407 ») ; facultative : sans elle, une requête de plus la cherche."
         }
       }
     }

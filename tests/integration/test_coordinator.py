@@ -122,7 +122,11 @@ def _client(auchan: FauxAuchan, transport: FauxTransport):
             next_slot=methode("next_slot", NextSlot(text="Dès demain 10h", starts_at=None)),
         ),
         cart=SimpleNamespace(get=methode("cart", Cart(cart_id="panier", version=1, lines=[], total=Money(0)))),
-        catalog=SimpleNamespace(search=methode("search", [])),
+        catalog=SimpleNamespace(
+            search=methode("search", []),
+            product_reference=methode("product_reference"),
+            detail=methode("detail"),
+        ),
         lists=SimpleNamespace(
             lists=methode("lists", []),
             products=methode("list_products", []),

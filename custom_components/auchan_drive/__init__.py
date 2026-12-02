@@ -179,7 +179,7 @@ async def _async_lire_la_base_des_commandes(hass: HomeAssistant, entry: AuchanCo
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bool:
-    """Décharge les plateformes, vide le cache de recherche, ferme le client (dans l'exécuteur), puis la mémoire.
+    """Décharge les plateformes, vide les caches (recherches, fiches), ferme le client (exécuteur), puis la mémoire.
 
     Le client n'est fermé qu'une fois la requête en cours terminée.
     """
@@ -187,6 +187,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> b
     if unloaded:
         runtime = entry.runtime_data
         runtime.recherches.clear()
+        runtime.fiches.clear()
         async with runtime.lock:
             await hass.async_add_executor_job(runtime.client.transport.close)
         # Après la dernière requête, et une fois le suivi en cours fini : mémoire écrite tout de suite (l'entrée

@@ -64,6 +64,58 @@ class Product:
 
 
 @dataclass(frozen=True)
+class ProductFeature:
+    """Ligne d'une caractéristique de la fiche produit ; `label` None pour une valeur seule (« Ingrédients »)."""
+
+    label: str | None
+    value: str
+
+
+@dataclass(frozen=True)
+class ProductSection:
+    """Bloc de caractéristiques de la fiche (« Informations pratiques », « Origine »…)."""
+
+    title: str
+    features: tuple[ProductFeature, ...]
+
+
+@dataclass(frozen=True)
+class NutritionRow:
+    name: str  # « Matières grasses »
+    value: str  # « 1 g »
+
+
+@dataclass(frozen=True)
+class Nutrition:
+    """Tableau des valeurs nutritionnelles : `base` = quantité de référence (« 100 g »), None si illisible."""
+
+    base: str | None
+    rows: tuple[NutritionRow, ...]
+
+
+@dataclass(frozen=True)
+class ProductDetail:
+    """Fiche produit (page `/…/pr-<référence>`) : catalogue public seulement, rien du compte."""
+
+    product_id: str | None
+    reference: str | None
+    name: str | None
+    brand: str | None
+    packaging: str | None
+    price: Money | None
+    unit_price: str | None  # prix au kilo ou au litre, tel qu'affiché (« 11,48€ / kg »)
+    images: tuple[str, ...]  # images d'origine sur le CDN public, dans l'ordre de la galerie
+    nutriscore: str | None  # « A » à « E »
+    rating: float | None  # note moyenne sur 5
+    reviews: int | None  # nombre d'avis
+    description: str | None
+    sections: tuple[ProductSection, ...]
+    nutrition: Nutrition | None
+    ean: str | None
+    url: str  # adresse absolue de la page, sans chaîne de requête
+
+
+@dataclass(frozen=True)
 class CartLine:
     line_id: str
     product_id: str

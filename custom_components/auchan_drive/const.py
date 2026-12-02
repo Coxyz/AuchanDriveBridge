@@ -49,3 +49,9 @@ SEARCH_WINDOW: Final = timedelta(minutes=1)
 
 # Vignettes : image du CDN public réduite (panier et recherche).
 THUMBNAIL_QUERY: Final = "width=160&format=jpg"
+# Images de la fiche produit (action « detail ») : plus grandes que les vignettes.
+IMAGE_QUERY: Final = "width=600&format=jpg"
+
+# Action « detail » : fiche gardée 1 heure par produit, 50 fiches au plus par entrée (les plus anciennes sortent).
+DETAIL_CACHE_TTL: Final = timedelta(hours=1)
+DETAIL_CACHE_MAX: Final = 50

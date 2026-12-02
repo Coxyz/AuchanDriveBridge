@@ -61,3 +61,15 @@ dans `docs/API.md` (§ 9). En-tête `context-header__pos` = « Auchan Drive Exem
 
 `test_fixtures_produits_preferes_synthetiques` le vérifie : en-tête neutre, contextes nuls, aucune adresse e-mail ni
 clé `apiKey`, produits repris de `list_favoris.html` seulement.
+
+## Fiche produit (02/12/2026)
+
+Réduites à la main depuis un relevé lecture seule (catalogue public seulement, aucune donnée du compte), hors dépôt.
+
+| Fichier | Source | Réduction |
+|---|---|---|
+| `product_page.html` | `GET /pr-C1163407` → `/prix-bas-filets-de-poulet-blanc/pr-C1163407` : bloc `.product__wrapper` seul | scripts, liste des avis et carrousels d'autres produits retirés ; dans le bloc « Contact » (jamais rendu par l'intégration), adresse e-mail du service consommateurs → `service-client@exemple.invalid`, téléphone → `00.00.00.00.00` |
+| `product_fragment.html` | `GET /product/<id>?productWrapperMode=COLUMN` (crest `product-renderer`) : vignette `article` | rien de personnel |
+
+`test_fixtures_fiche_produit_anonymisees` le vérifie : aucune adresse e-mail autre que l'adresse neutre, ni clé
+`apiKey`, ni en-tête du site (drive, prénom), ni numéro de carte, ni téléphone.

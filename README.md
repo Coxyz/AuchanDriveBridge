@@ -8,6 +8,8 @@ de courses de Home Assistant (tes articles passent au panier en un geste, **tes 
 vide quand tu as commandé sur le site). Depuis la version **0.4.0** : ajouter un article du panier à tes favoris
 Auchan (action `ajouter_favori`, champ `favori` des lignes du panier). Depuis la version **0.6.0** : « Mes produits
 préférés » d'Auchan (liste automatique, tirée de tes commandes) peut servir de favoris à la place d'une de tes listes.
+Depuis la version **0.7.0** : la fiche d'un produit (action `detail` : photos, Nutri-Score, note, description,
+caractéristiques, valeurs nutritionnelles), comme sur la page du produit d'auchan.fr.
 
 > Projet personnel, **non affilié à Auchan**. Il lit les pages et les routes internes du site, qui peuvent changer
 > sans prévenir. **L'intégration ne commande pas, ne paie pas, ne réserve aucun créneau et n'entre jamais dans le
@@ -285,6 +287,48 @@ requête de plus, le cache ne les fige pas). Sans liste de favoris, `favori` vau
 champ peut être vide si Auchan ne le donne pas. Une même recherche (casse, accents et espaces ignorés) est servie
 **depuis un cache de 10 minutes**, sans nouvelle requête vers Auchan. Au plus **6 recherches par minute** partent
 vers Auchan (le cache ne compte pas) : au-delà, l'action est refusée sans requête (« Trop de recherches »).
+
+### `auchan_drive.detail`
+
+| Champ | Contenu |
+|---|---|
+| `product_id` | Celui d'une ligne de `lignes` ou d'un résultat de `rechercher` |
+| `reference` | Facultatif : le champ `reference` d'un résultat de `rechercher` (« C1163407 ») ; sans lui, une requête de plus le cherche (cas d'une ligne du panier) |
+| `config_entry_id` | Facultatif |
+
+Renvoie (réponse seule) la **fiche du produit**, comme la page produit d'auchan.fr. Catalogue public seulement : rien
+du compte n'y figure.
+
+```yaml
+product_id: "…"
+reference: "C1163407"
+nom: "Filets de poulet blanc"
+marque: "PRIX BAS"
+conditionnement: "600g"
+prix: 6.89                 # en € (nombre)
+prix_mesure: "11,48€ / kg" # texte tel qu'affiché
+images:                    # grandes images du CDN public (600 px de large)
+  - "https://cdn.auchan.fr/media/…/B2CD/?width=600&format=jpg"
+nutriscore: "A"            # « A » à « E », ou vide
+note: 3.8                  # note moyenne sur 5, ou vide
+avis: 297                  # nombre d'avis, ou vide
+description: "…"
+sections:                  # caractéristiques (sans « Contact » ni « Valeurs nutritionnelles »)
+  - titre: "Informations pratiques"
+    lignes:
+      - libelle: "Mode d'emploi"   # vide pour une valeur seule (« Ingrédients »)
+        valeur: "A CONSOMMER CUIT A CŒUR"
+nutrition:                 # ou vide
+  base: "100 g"
+  lignes:
+    - nom: "Protéines"
+      valeur: "22,8 g"
+ean: "3254566469376"
+url: "https://www.auchan.fr/…/pr-C1163407"
+```
+
+Chaque champ peut être vide si la page ne le donne pas. La fiche d'un produit est servie **depuis un cache d'une
+heure** (50 fiches au plus), sans nouvelle requête. Un produit inconnu du site est refusé (« Produit introuvable »).
 
 ### `auchan_drive.regler_quantite`
 

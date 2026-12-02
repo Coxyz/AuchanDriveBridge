@@ -10,6 +10,21 @@ rechercher:
       selector:
         text:
 
+detail:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: auchan_drive
+    product_id:
+      required: true
+      selector:
+        text:
+    reference:
+      example: "C1163407"
+      selector:
+        text:
+
 regler_quantite:
   fields:
     config_entry_id:

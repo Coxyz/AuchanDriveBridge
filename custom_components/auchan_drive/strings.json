@@ -153,6 +153,12 @@
     },
     "favoris_automatiques": {
       "message": "Favourites come from « Mes produits préférés », which Auchan manages itself: nothing can be added to it. Choose a list of the account in the Auchan Drive options to add favourites."
+    },
+    "produit_introuvable": {
+      "message": "This product could not be found on the Auchan website."
+    },
+    "echec_detail": {
+      "message": "The product sheet could not be read. Try again later."
     }
   },
   "issues": {
@@ -271,6 +277,24 @@
         "product_id": {
           "name": "Product",
           "description": "Product identifier (product_id of a cart line or a search result)."
+        }
+      }
+    },
+    "detail": {
+      "name": "Product sheet",
+      "description": "Returns the sheet of an Auchan catalogue product, as on the website page: name, brand, packaging, price, images, Nutri-Score, rating and review count, description, characteristics, nutrition facts, EAN and page address. The answer is kept for 1 hour per product.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Auchan Drive account to use; optional when there is only one."
+        },
+        "product_id": {
+          "name": "Product",
+          "description": "Product identifier (« product_id » field of a basket line or of « rechercher »)."
+        },
+        "reference": {
+          "name": "Reference",
+          "description": "Product sheet reference (« reference » field of « rechercher », for example “C1163407”); optional: without it, one more request looks it up."
         }
       }
     }

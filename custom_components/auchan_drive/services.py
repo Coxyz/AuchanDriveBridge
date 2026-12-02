@@ -1,6 +1,6 @@
-"""Actions du domaine : `auchan_drive.rechercher` (réponse seule), `auchan_drive.regler_quantite`,
-`auchan_drive.envoyer` (article de la liste de courses → panier) et `auchan_drive.ajouter_favori` (produit → liste
-Auchan des favoris).
+"""Actions du domaine : `auchan_drive.rechercher` et `auchan_drive.detail` (fiche produit), réponse seule ;
+`auchan_drive.regler_quantite`, `auchan_drive.envoyer` (article de la liste de courses → panier) et
+`auchan_drive.ajouter_favori` (produit → liste Auchan des favoris).
 
 Enregistrées une fois pour le domaine (`async_setup`) ; chacune vise l'entrée chargée, ou celle de `config_entry_id`
 s'il y a plusieurs comptes. Toute requête passe par `run()` (verrou, rythme, blocage DataDome, session), et les
@@ -9,6 +9,7 @@ erreurs sont traduites par le même code que la liste « Panier Auchan » (`erro
 
 from __future__ import annotations
 
+import copy
 import time
 import unicodedata
 from typing import TYPE_CHECKING, Any
@@ -19,6 +20,8 @@ from homeassistant.core import ServiceCall, ServiceResponse, SupportsResponse, c
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
+    DETAIL_CACHE_MAX,
+    DETAIL_CACHE_TTL,
     DOMAIN,
     OPT_SHOPPING_LIST,
     SEARCH_CACHE_TTL,
@@ -28,13 +31,14 @@ from .const import (
 )
 from .coordinator import ecriture_ha
 from .core.cart_service import set_quantity
-from .core.errors import CartChanged
+from .core.catalog import REFERENCE_RE
+from .core.errors import ApiError, CartChanged
 from .core.limits import MAX_QTY_PER_LINE
 from .core.matching import candidates, normalize_label
 from .core.models import UpdateResult
 from .correspondances import ETAT_FAVORI, ETAT_PANIER, calculer
 from .errors import erreur, erreur_de_saisie, executer, verifier_disponible
-from .formats import produit, vignette
+from .formats import fiche, produit, vignette
 from .suivi import A_FAIRE, FAIT, async_lire_liste, async_statut
 
 if TYPE_CHECKING:
@@ -42,12 +46,13 @@ if TYPE_CHECKING:
 
     from .coordinator import AuchanConfigEntry, AuchanRuntime
     from .core.client import AuchanClient
-    from .core.models import CartLine, Product
+    from .core.models import CartLine, Product, ProductDetail
 
 SERVICE_RECHERCHER = "rechercher"
 SERVICE_REGLER_QUANTITE = "regler_quantite"
 SERVICE_ENVOYER = "envoyer"
 SERVICE_AJOUTER_FAVORI = "ajouter_favori"
+SERVICE_DETAIL = "detail"
 
 CONF_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_UID = "uid"
@@ -56,6 +61,7 @@ ATTR_PRODUCT_ID = "product_id"
 ATTR_OFFER_ID = "offer_id"
 ATTR_QUANTITE = "quantite"
 ATTR_QUANTITE_ACTUELLE = "quantite_actuelle"
+ATTR_REFERENCE = "reference"
 
 # Quantité que l'appelant croit au panier : une ligne a pu être montée au-delà de 12 ailleurs (99 avec « force »).
 MAX_QUANTITE_ACTUELLE = 99
@@ -110,6 +116,14 @@ SCHEMA_AJOUTER_FAVORI = vol.Schema(
     {
         vol.Optional(CONF_CONFIG_ENTRY_ID): cv.string,
         vol.Required(ATTR_PRODUCT_ID): _IDENTIFIANT,
+    }
+)
+SCHEMA_DETAIL = vol.Schema(
+    {
+        vol.Optional(CONF_CONFIG_ENTRY_ID): cv.string,
+        vol.Required(ATTR_PRODUCT_ID): _IDENTIFIANT,
+        # Référence de la fiche (« C1163407 », champ `reference` de `rechercher`) : une requête de moins.
+        vol.Optional(ATTR_REFERENCE): vol.All(cv.string, vol.Match(rf"^{REFERENCE_RE.pattern}$")),
     }
 )
 
@@ -189,6 +203,56 @@ async def _async_rechercher(call: ServiceCall) -> ServiceResponse:
             del runtime.recherches[ancienne]
         runtime.recherches[cle] = (maintenant, reponse)
     return _avec_les_favoris(runtime, texte, reponse)
+
+
+def _fiche_du_cache(runtime: AuchanRuntime, product_id: str, maintenant: float) -> dict[str, Any] | None:
+    trouve = runtime.fiches.get(product_id)
+    if trouve is None or maintenant - trouve[0] >= DETAIL_CACHE_TTL.total_seconds():
+        return None
+    return trouve[1]
+
+
+def _garder_la_fiche(runtime: AuchanRuntime, product_id: str, reponse: dict[str, Any], maintenant: float) -> None:
+    """Fiche mise en cache ; fiches périmées retirées, puis les plus anciennes au-delà de `DETAIL_CACHE_MAX`."""
+    fiches = runtime.fiches
+    for ancienne in [k for k in fiches if _fiche_du_cache(runtime, k, maintenant) is None]:
+        del fiches[ancienne]
+    fiches.pop(product_id, None)
+    while len(fiches) >= DETAIL_CACHE_MAX:
+        del fiches[min(fiches, key=lambda k: fiches[k][0])]
+    fiches[product_id] = (maintenant, reponse)
+
+
+async def _async_detail(call: ServiceCall) -> ServiceResponse:
+    """Fiche produit : référence donnée (une requête) ou lue dans la vignette du produit (deux requêtes)."""
+    hass = call.hass
+    entry = _entree(hass, call)
+    runtime = entry.runtime_data
+    product_id: str = call.data[ATTR_PRODUCT_ID]
+    reference: str | None = call.data.get(ATTR_REFERENCE)
+    # Entrée bloquée ou session perdue : refus même si la fiche est en cache (aucune requête dans les deux cas).
+    verifier_disponible(hass, entry)
+
+    reponse = _fiche_du_cache(runtime, product_id, time.monotonic())
+    if reponse is None:
+
+        def job(client: AuchanClient) -> ProductDetail | None:
+            # 404 (vignette ou fiche) ou vignette sans lien de fiche : produit introuvable, pas une panne.
+            try:
+                ref = reference or client.catalog.product_reference(product_id)
+                return client.catalog.detail(ref) if ref else None
+            except ApiError as err:
+                if err.status == 404:
+                    return None
+                raise
+
+        detail = await executer(hass, entry, job, echec="echec_detail")
+        if detail is None:
+            raise erreur("produit_introuvable")
+        reponse = fiche(detail, product_id)
+        _garder_la_fiche(runtime, product_id, reponse, time.monotonic())
+    # Réponse neuve à chaque appel : un script qui la modifie ne touche pas au cache.
+    return copy.deepcopy(reponse)
 
 
 async def _async_regler_quantite(call: ServiceCall) -> None:
@@ -355,6 +419,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_RECHERCHER,
         _async_rechercher,
         schema=SCHEMA_RECHERCHER,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_DETAIL,
+        _async_detail,
+        schema=SCHEMA_DETAIL,
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(DOMAIN, SERVICE_REGLER_QUANTITE, _async_regler_quantite, schema=SCHEMA_REGLER_QUANTITE)

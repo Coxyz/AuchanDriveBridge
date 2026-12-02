@@ -123,6 +123,8 @@ xsell utilise sa propre clé (`xsellApiKey`), servie par `GET /xsell/config`, da
 | GET | `/buzzwords` | – | non | HTML | Mots-clés tendance | 👁️ (404 sans en-têtes CREST, non retesté) |
 | GET | `/filters`, `/filters/content/:filterId` | `?…` | non | HTML | Facettes de filtres | 👁️ |
 | GET | `/{slug}/pr-{ref}` (ex. `/lactel-vita-vie-lait-12-vitamines/pr-C1815434`) | – | non | page HTML : `productId` (`data-product-id`), **EAN** (`data-flix-ean`), nutrition, marque, avis | Fiche produit, correspondance EAN ↔ productId | 🟢 |
+| GET | `/pr-{ref}` (ex. `/pr-C1163407`) | – | non | 301 vers `/{slug}/pr-{ref}`, page HTML de la fiche | **Fiche produit** (action `detail`, `CatalogApi.detail`) | ✅ (02/12/2026, lecture seule) |
+| GET | `/product/{productId}` · fragment `product-renderer` | `productWrapperMode=COLUMN` | non | HTML : vignette `article` du produit, lien `a[href*="/pr-"]` | **Référence de fiche d'un productId** (ligne du panier, qui n'a pas de référence) : `CatalogApi.product_reference` | ✅ (02/12/2026, lecture seule) |
 | GET | `/product/{productId}/offer-selector` · fragment `product-renderer` | – | non | HTML : `data-offer-id`, `data-seller-id`, `data-seller-type`, `data-stock`, `data-sales-restriction`, `data-offer-with-delay` | **Offre et stock d'un produit** dans le drive courant, sans passer par la recherche | 🟢 |
 | GET | `/product/{productId}/offer-switch`, `/modal/weight-info` | – | non | HTML | Changer d'offre ; info poids variable | 👁️ |
 | GET | `/product-page`, `/product-gallery/…` | – | non | HTML | En-tête de fiche, galerie | 👁️ |
@@ -369,6 +371,22 @@ aucune API produit JSON côté www.
   - Le site répète parfois le libellé dans la valeur (« Ingrédients : Ingrédients : … ») : à retirer.
 - **Nutrition** : `table.nutritionals__table` → lignes (nutriment, pour 100 g|ml, % des apports).
   Absente pour les produits frais.
+
+#### Usage par l'intégration (0.7.0, action `detail`, relevé lecture seule du 02/12/2026)
+
+- Ligne du panier (`product_id` seulement) : `GET /product/<productId>?productWrapperMode=COLUMN` avec
+  `Accept: application/crest` + `X-Crest-Renderer: product-renderer` → vignette `article` dont le lien
+  `a[href*="/pr-"]` donne la référence ; puis `GET /pr-<ref>` (redirection suivie). Résultat de recherche : la
+  référence est connue, une seule requête.
+- Champs lus (`core/parsing/product.py`) : bloc `.product__wrapper` (absent → page non reconnue) ; productId
+  `.offer-selector[data-id]` ; nom `.offer-selector__name--large h1` ; marque `.offer-selector__brand` ; contenance
+  `.offer-selector__attributes .product-attribute` ; prix `meta[itemprop=price]`, prix au kilo
+  `.product-price--smaller span` ; images : médias CDN de `.product-gallery` (pictogrammes exclus) ; Nutri-Score
+  `.product-nutriscore img[alt]` (« Note Nutriscore du produit = A ») ; note et avis dans `.offer-selector__rating` ;
+  description : bloc « Description » (sinon `.offer-selector__description`) ; bloc « Caractéristiques » : sections
+  (« Contact » écarté), tableau nutritionnel (base lue dans l'en-tête « Pour 100,0 g|ml » → « 100 g »), EAN dans
+  « Réf / EAN : 646937 / 3254566469376 » (sinon `[data-flix-ean]`).
+- Référence inconnue : 404 (vignette ou page) → « produit introuvable ».
 
 ### Images
 

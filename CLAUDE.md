@@ -13,7 +13,9 @@ coche puis décoche au retrait). Version **0.4.0** (tag `v0.4.0`) : action `ajou
 événement `auchan_drive_envoi_auto`). Version **0.6.0** (branche `feat/produits-preferes`, pas encore d'essai réel) :
 source des favoris au choix, « Mes produits préférés » d'Auchan (automatique, `liste_favoris` = `produits_preferes`)
 **ou** une liste du compte, jamais les deux ; `ajouter_favori` refusé en automatique ; attribut `ajout_favori` du
-capteur `articles_panier` (la carte personnelle cache le « ☆ »).
+capteur `articles_panier` (la carte personnelle cache le « ☆ »). Version **0.7.0** (branche `feat/fiche-produit`, pas
+encore d'essai réel) : action `detail` (fiche produit, réponse seule, cache 1 h par produit) pour la fiche ouverte au
+toucher d'un article dans la carte personnelle ; noms des champs de sa réponse stables désormais.
 Statut : **la production est connectée au vrai compte de l'utilisateur depuis le 01/12/2026** (même drive qu'avant,
 mêmes noms d'entités) ; journaux debug de l'intégration encore actifs en production (suivi des déconnexions). Le POC
 (CLI, API FastAPI) a été supprimé : il reste dans l'historique git. Fusion dans `main`, push et tag : l'utilisateur les
@@ -70,6 +72,7 @@ les rapports et les messages de commit.
 | Historique des commandes | `GET /client/mes-commandes?days=<n>` (HTML) : `li.t-orders__item` par commande, identifiant `AROM-<n>` (dans `data-fetch` ou le lien `/client/mes-commandes/AROM-<n>/<n>`), état `a-simplifiedState__label` (« Retirée », « Annulée » vus ; états en cours inconnus), date dans `p-order__reference` (« du <j> <mois> <aaaa> »), page vide `t-orders__empty` ; fixtures `orders_*.html` réduites et anonymisées (`orders_liste.html` tirée d'un vrai historique) | ✅ lecture seule ; **commande en cours non observée** |
 | Ajout à une liste du compte | `GET /wishlist/modal/add-to-list?productId=<id>` (crest `wishlist-renderer`) rend le formulaire `formAddToList` (`action="/wishlist/ajax/list-add-item/"`, champs cachés `productId`, `wishlistId`) ; l'intégration envoie `POST /wishlist/ajax/list-add-item/` en `x-www-form-urlencoded` + `X-Requested-With` (`ListsApi.add_product`) ; réponse inconnue : 2xx = succès | ✅ (01/12, essai réel depuis HA : produit ajouté à la liste) ; corps de la réponse non exploité |
 | « Mes produits préférés » (automatique) | `GET /client/mes-produits-preferes` (HTML) : vignettes `data-list="frequent_products"` dans `.wishlist__content`, catégories différées `div.js-favoriteLazy[data-category-id]`, contextes dans l'attribut `data-x-cms-active-contexts` ; puis par catégorie `GET /wishlist/ajax/category/<id>?activeContexts=<chaîne lue>&newFav=true` en crest `wishlist-renderer` (sans `activeContexts` → 400 ; sans crest → `<fragment>` non rendus) ; compte sans commande : texte `edito` seul ; fixtures `frequent_*.html` **synthétiques** | ✅ relevé lecture seule (02/12, compte avec commandes : une douzaine de requêtes par lecture) ; `ListsApi.frequent_products` pas encore essayé en réel |
+| Fiche produit | `GET /pr-<référence>` → 301 vers `/<slug>/pr-<référence>`, HTML rendu par le serveur (bloc `.product__wrapper` : nom, marque, prix, galerie, Nutri-Score, note, description, caractéristiques, nutrition, « Réf / EAN ») ; référence d'une ligne du panier : vignette `GET /product/<id>?productWrapperMode=COLUMN` en crest `product-renderer`, lien `a[href*="/pr-"]` ; fixtures `product_page.html`, `product_fragment.html` réduites | ✅ relevé lecture seule (02/12) ; action `detail` pas encore essayée en réel |
 | Liste des créneaux | `GET /slot/days/21?orderUuid&consignmentId` : exige un **brouillon de commande** | ⚠ effet de bord, non utilisé |
 | Anti-bot | DataDome sur tout le site (`x-datadome: protected`) ; aucun blocage observé à faible volume | ✅ |
 
@@ -108,10 +111,14 @@ custom_components/auchan_drive/
                      `rechercher` (`texte` 2–100 car., réponse seule : `produits`, 10 au plus, indisponibles
                      compris ; `prix` nombre en €, `prix_mesure` texte au kilo/litre ; cache 10 min par texte
                      normalisé, refusé si bloqué ou session perdue) ; `regler_quantite` (`product_id`, `offer_id`,
-                     `quantite` cible 0–12, 0 retire ; panier relu aussitôt) ; services.yaml
+                     `quantite` cible 0–12, 0 retire ; panier relu aussitôt) ; `detail` (`product_id`, `reference`
+                     facultative, sinon lue dans la vignette ; réponse seule `formats.fiche` ; cache 1 h par
+                     product_id, 50 au plus ; 404 ou vignette sans lien → `produit_introuvable` ; mêmes refus que
+                     `rechercher`) ; services.yaml
   errors.py          traducteur d'erreurs partagé par la liste et les actions : `executer()` (= `run()` + erreurs
                      traduites, ré-auth, `bloque`), `verifier_disponible()`, `erreur_de_saisie()` ; pas de copie
-  formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher`
+  formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher` ;
+                     `fiche()` (réponse de `detail`, images `?width=600&format=jpg`)
   options (config_flow.py)  `AuchanDriveOptionsFlow` : `liste_courses` (entité `todo`, facultative, qui doit gérer
                      suppression et modification), `liste_favoris` (« Mes produits préférés (automatique) » en tête,
                      valeur `produits_preferes`, libellé traduit `selector.liste_favoris` ; ou une liste du compte,
@@ -162,13 +169,15 @@ custom_components/auchan_drive/
     auth.py          start_login / finish_login (adresse collée), LoginError, account_fingerprint
     session.py       user_info, keep_alive (force-refresh)
     cart.py          CartApi (get, update groupé) ; cart_service.py : set_quantity (relit avant d'écrire)
-    catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon)
+    catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon) ; product_reference
+                     (vignette crest `product-renderer`) ; detail (`/pr-<réf>`, référence validée, sinon ValueError)
     lists.py         ListsApi (lists, products, add_product : POST formulaire, 2xx = succès, 401 → NotAuthenticated,
                      ≥ 400 → ApiError, autre → SchemaChanged ; frequent_products : page puis catégories, sans doublon) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
                      inconnue : `OrderHistory(unknown=True)`) ; matching.py : normalize_label, candidates (pur)
     account.py       drive (/journey), fidélité, prochain créneau
     client.py        AuchanClient (façade) ; models.py, errors.py, limits.py (12 par ligne)
-    parsing/         cart (JSON, image de la ligne), search, lists, orders, loyalty, slot, store, _images, _html, _json
+    parsing/         cart (JSON, image de la ligne), search, product (fiche : seul `.product__wrapper` est exigé),
+                     lists, orders, loyalty, slot, store, _images, _html, _json
 hacs.json            nom, render_readme, version minimale de HA (2026.10.0)
 tests/               core/ (respx, fixtures) et integration/ (pytest-homeassistant-custom-component) ;
                      fixtures/ anonymisées (voir son README)
@@ -250,7 +259,9 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
 4. **Essai réel de la 0.6.0** (« Mes produits préférés ») : la page et les catégories ne sont connues que par le
    relevé du 02/12 (fixtures synthétiques) ; vérifier la lecture complète et le nombre de produits, puis cacher le
    « ☆ » de la carte personnelle d'après `ajout_favori`.
-5. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
+5. **Essai réel de la 0.7.0** (action `detail`) : une ligne du panier (vignette puis fiche) et un résultat de
+   recherche (fiche seule) ; vérifier un produit sans nutrition (frais) et un produit à plusieurs images.
+6. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
    créneaux (brouillon de commande : action explicite seulement), `api.auchan.fr` (règle 6), serveur MCP.
 
 Écartés par l'utilisateur (01/12/2026) : notifications (une coupure se verra à l'usage), ajout libre dans la liste
