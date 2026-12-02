@@ -46,3 +46,18 @@ autre date dans les pages de commandes, identifiant de liste factice.
 pas de carte de fidélité. Ils reproduisent la structure lue par `parse_loyalty` (cagnotte, date, numéro de
 carte factice de 13 chiffres ; bons `.vouchers-summary`, défis `.challenges-card`). Le 01/12/2026, la
 cagnotte d'un vrai compte avec carte a été lue correctement par l'intégration : la structure synthétique tient.
+
+« Mes produits préférés » (02/12/2026) : fixtures **synthétiques**, fabriquées par un script jetable hors dépôt à
+partir des vignettes de `list_favoris.html` (compte `dev`, catalogue public), marquées
+`data-list="frequent_products"`. Aucune valeur d'un vrai compte : la structure suit le relevé lecture seule décrit
+dans `docs/API.md` (§ 9). En-tête `context-header__pos` = « Auchan Drive Exemple » ; contextes du drive
+(`data-x-cms-active-contexts`) aux identifiants nuls (`GROCERY--00000000-0000-0000-0000-000000000000__PICK_UP,…`).
+
+| Fichier | Contenu |
+|---|---|
+| `frequent_page.html` | `GET /client/mes-produits-preferes` : 2 produits rendus, 1 vignette sans `data-list` (ignorée), 2 catégories différées (`n06`, `n1203`) |
+| `frequent_category.html` | `GET /wishlist/ajax/category/<id>` (fragment) : 3 produits, dont 1 déjà présent dans la page (doublon) |
+| `frequent_vide.html` | page d'un compte sans commande : texte `edito` « L'option gain de temps ! », aucun produit ni catégorie |
+
+`test_fixtures_produits_preferes_synthetiques` le vérifie : en-tête neutre, contextes nuls, aucune adresse e-mail ni
+clé `apiKey`, produits repris de `list_favoris.html` seulement.

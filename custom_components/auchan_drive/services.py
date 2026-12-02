@@ -329,6 +329,9 @@ async def _async_ajouter_favori(call: ServiceCall) -> None:
     favorites = runtime.favorites
     if favorites is None:
         raise erreur_de_saisie("aucune_liste_favoris")
+    if favorites.automatique:
+        # « Mes produits préférés » : Auchan la tient lui-même (d'après les commandes), rien à y ajouter.
+        raise erreur_de_saisie("favoris_automatiques")
     product_id: str = call.data[ATTR_PRODUCT_ID]
     # Déjà dans les favoris lus : rien à envoyer (aucune requête), c'est un succès.
     if any(p.product_id == product_id for p in runtime.favoris):

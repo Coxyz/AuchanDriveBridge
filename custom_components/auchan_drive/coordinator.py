@@ -27,6 +27,8 @@ from .const import (
     CART_INTERVAL,
     CONF_COOKIES,
     DOMAIN,
+    FAVORIS_AUTO,
+    FAVORITES_AUTO_INTERVAL,
     FAVORITES_INTERVAL,
     ISSUE_DATADOME,
     KEEPALIVE_INTERVAL,
@@ -90,7 +92,7 @@ class AuchanRuntime:
     loyalty: LoyaltyCoordinator
     slot: SlotCoordinator
     memoire: Memoire
-    # Favoris (produits de la liste Auchan réglée dans les options) ; None sans liste réglée.
+    # Favoris (produits de la liste Auchan réglée dans les options, ou « Mes produits préférés ») ; None sans réglage.
     favorites: FavoritesCoordinator | None = None
     # Drive du compte, lu une fois au chargement (nom de l'appareil) ; None s'il n'a pas pu être lu.
     store: StoreContext | None = None
@@ -128,6 +130,12 @@ class AuchanRuntime:
         if self.favorites is None or self.favorites.data is None:
             return []
         return self.favorites.data
+
+    @property
+    def ajout_favori(self) -> bool:
+        """Une liste du compte sert de favoris : on peut y ajouter un produit (pas en mode automatique ni sans
+        réglage)."""
+        return self.favorites is not None and not self.favorites.automatique
 
 
 type AuchanConfigEntry = ConfigEntry[AuchanRuntime]
@@ -318,12 +326,17 @@ class SlotCoordinator(_AuchanCoordinator[NextSlot | None]):
 
 
 class FavoritesCoordinator(_AuchanCoordinator[list[Product]]):
-    """Produits de la liste Auchan des favoris (`list_id` réglé dans les options), relus toutes les heures."""
+    """Favoris : produits de la liste Auchan réglée dans les options (`list_id`), relus toutes les heures, ou
+    « Mes produits préférés » d'Auchan (`list_id` = `FAVORIS_AUTO`), relus toutes les 6 heures."""
 
     def __init__(self, hass: HomeAssistant, entry: AuchanConfigEntry, list_id: str) -> None:
-        super().__init__(hass, entry, "favorites", FAVORITES_INTERVAL)
+        auto = list_id == FAVORIS_AUTO
+        super().__init__(hass, entry, "favorites", FAVORITES_AUTO_INTERVAL if auto else FAVORITES_INTERVAL)
         self.list_id = list_id
+        self.automatique = auto
 
     async def _async_update_data(self) -> list[Product]:
+        if self.automatique:
+            return await run(self.hass, self.config_entry, lambda client: client.lists.frequent_products())
         list_id = self.list_id
         return await run(self.hass, self.config_entry, lambda client: client.lists.products(list_id))

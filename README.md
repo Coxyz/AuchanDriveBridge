@@ -6,7 +6,8 @@ le détail du panier avec la photo de chaque article, et deux actions pour cherc
 dans le panier (scripts, automatisations, cartes de dashboard). Depuis la version **0.3.0** : le lien avec ta liste
 de courses de Home Assistant (tes articles passent au panier en un geste, **tes favoris Auchan d'abord**, et la liste se
 vide quand tu as commandé sur le site). Depuis la version **0.4.0** : ajouter un article du panier à tes favoris
-Auchan (action `ajouter_favori`, champ `favori` des lignes du panier).
+Auchan (action `ajouter_favori`, champ `favori` des lignes du panier). Depuis la version **0.6.0** : « Mes produits
+préférés » d'Auchan (liste automatique, tirée de tes commandes) peut servir de favoris à la place d'une de tes listes.
 
 > Projet personnel, **non affilié à Auchan**. Il lit les pages et les routes internes du site, qui peuvent changer
 > sans prévenir. **L'intégration ne commande pas, ne paie pas, ne réserve aucun créneau et n'entre jamais dans le
@@ -90,6 +91,10 @@ Le capteur **Articles dans le panier** porte l'attribut `lignes`, une ligne par 
 
 Cet attribut n'est **pas enregistré** dans l'historique (exclu de l'enregistreur) : il change à chaque relecture.
 
+Le même capteur porte aussi `ajout_favori` (non enregistré) : `true` quand une **liste du compte** sert de favoris,
+donc quand `ajouter_favori` est possible ; `false` sans réglage ou avec « Mes produits préférés ». Une carte peut s'en
+servir pour cacher son bouton « ☆ ».
+
 ## Liste de courses et favoris
 
 Tu notes tes courses dans une liste de Home Assistant (une entité `todo` : liste de courses, Google Keep, liste
@@ -104,11 +109,12 @@ liste quand tu as commandé sur le site. Tout ce qui suit est inactif tant qu'au
 | Réglage | Rôle |
 |---|---|
 | **Liste de courses** | L'entité `todo` où tu notes tes courses. Facultative : sans elle, rien de cette section n'est actif. Vide le champ pour la retirer. Elle doit savoir **supprimer et modifier** ses articles (sinon elle est refusée). |
-| **Liste Auchan des favoris** | Une des listes de ton compte Auchan (page « Mes listes de courses » du site), dont les produits passent en premier. « Favoris » proposée au premier réglage si elle existe. |
+| **Source des favoris** | **« Mes produits préférés » (automatique)**, en tête du choix : la liste qu'Auchan tient seul d'après tes commandes (page « Mes produits préférés » du site) ; ou **une des listes de ton compte** Auchan (page « Mes listes de courses »). Jamais les deux à la fois. « Favoris » proposée au premier réglage si elle existe. En mode automatique, l'ajout aux favoris (`ajouter_favori`) n'existe pas. |
 | **Envoyer les nouveaux articles automatiquement** | Désactivé par défaut. Envoie au panier les nouveaux articles de la liste qui n'ont qu'un produit possible (voir « Envoi automatique »). |
 
 Les réglages sont lus à l'ouverture du formulaire (une requête vers Auchan pour lister tes listes) ; l'entrée se
-recharge ensuite d'elle-même. Les favoris sont relus toutes les heures.
+recharge ensuite d'elle-même. Les favoris d'une liste du compte sont relus toutes les heures ; « Mes produits
+préférés » toutes les 6 heures (elle ne change qu'avec tes commandes, et sa lecture demande une requête par rayon).
 
 ### Capteur « Correspondances de la liste de courses »
 
@@ -319,8 +325,9 @@ ou si l'article n'est plus dans la liste.
 
 Ajoute le produit à **ta liste Auchan de favoris** (celle des réglages), puis relit les favoris : le champ `favori` des
 lignes du panier et la recherche le montrent aussitôt. Un produit **déjà** dans les favoris n'envoie rien (succès sans
-requête). Sans liste de favoris réglée, l'action est refusée sans requête. Pratique pour un bouton « ☆ » sur la photo
-d'un article du panier, affiché quand `favori` vaut `false` :
+requête). Sans liste de favoris réglée, ou avec « Mes produits préférés » (qu'Auchan tient seul), l'action est refusée
+sans requête. Pratique pour un bouton « ☆ » sur la photo d'un article du panier, affiché quand `favori` vaut `false`
+et `ajout_favori` vaut `true` :
 
 ```yaml
 action: auchan_drive.ajouter_favori
@@ -401,7 +408,7 @@ encore connue.
 navigateur, puis ouvre le problème « Auchan Drive » et clique sur **Valider** pour relancer l'intégration.
 
 **Diagnostics.** Le fichier de diagnostics de l'intégration (menu ⋮ de l'entrée) ne contient ni cookie, ni donnée
-du compte.
+du compte ; il dit seulement d'où viennent les favoris (`source_favoris` : `automatique`, `liste` ou vide).
 
 ## Développement
 

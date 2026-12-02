@@ -16,6 +16,9 @@ OPT_BLOCKED: Final = "blocked"
 # Réglages de l'entrée (options) : liste de courses HA (entity_id `todo.*`) et liste Auchan des favoris (list_id).
 OPT_SHOPPING_LIST: Final = "liste_courses"
 OPT_FAVORITES_LIST: Final = "liste_favoris"
+# Valeur de `liste_favoris` pour « Mes produits préférés » d'Auchan (automatique, d'après les commandes) au lieu d'une
+# liste du compte. Jamais un identifiant de liste (UUID) : pas de collision possible.
+FAVORIS_AUTO: Final = "produits_preferes"
 # Envoi automatique au panier des nouveaux articles de la liste de courses qui n'ont qu'un produit possible (booléen,
 # absent = désactivé).
 OPT_ENVOI_AUTO: Final = "envoi_auto"
@@ -30,6 +33,8 @@ CART_INTERVAL: Final = timedelta(minutes=10)
 LOYALTY_INTERVAL: Final = timedelta(hours=6)
 SLOT_INTERVAL: Final = timedelta(minutes=30)
 FAVORITES_INTERVAL: Final = timedelta(hours=1)
+# « Mes produits préférés » : ne change qu'avec les commandes, et une lecture coûte une requête par catégorie.
+FAVORITES_AUTO_INTERVAL: Final = timedelta(hours=6)
 KEEPALIVE_INTERVAL: Final = timedelta(minutes=30)
 # Entretien de session : renouveler le jeton s'il expire avant le prochain entretien possible (au pire un intervalle
 # d'entretien plus un intervalle de panier). Le jeton durant ~35 min, chaque entretien le renouvelle.

@@ -208,7 +208,8 @@ d'articles). Non observé : la réponse d'Auchan à un lot qui mélange un artic
 | GET | `/client/mes-commandes` | Historique des commandes (redirige vers la connexion en anonyme) | 🟢 302 / 🔐 |
 | GET | `/client/mes-commandes/AROM-{ref}` | Détail d'une commande (référence back-office `AROM-…`) | 👁️ / 🔐 |
 | GET | `/customer/fragment/order-live-tracking?orderInfos=AROM-…` | Suivi de commande en direct | 👁️ |
-| GET | `/client/mes-produits-preferes` | **Produits favoris / habituels**, idéal pour apprendre « lait → produit » | 🟢 302 / 🔐 |
+| GET | `/client/mes-produits-preferes` | **« Mes produits préférés »** (automatique, d'après les commandes) : produits déjà rendus + catégories différées (`ListsApi.frequent_products`, voir § 9) | ✅ (02/12, lecture) |
+| GET | `/wishlist/ajax/category/{id}?activeContexts=…&newFav=true` | Une catégorie différée de « Mes produits préférés » (crest `wishlist-renderer`) | ✅ (02/12, lecture) |
 | GET | `/client/accueil`, `/client/panel`, `/customer/modal/address` | Compte | 👁️ |
 | GET | `api.auchan.fr/checkout/v1/customer/addresses` | Adresses (`orderId`, `consignmentId` facultatifs) | 👁️ |
 | GET | `/wishlist/ajax/configuration` | Config des listes (endpoints, messages) | 🟢 |
@@ -243,7 +244,8 @@ Liste établie pendant le POC (son mode capture, avec un Chrome connecté, a ét
 4. **Créneaux.** HTML de `/slot/days/21` connecté : structure de `window.G.slots`, noms des inputs radio, puis **body et réponse de `POST /slot/reserve`**. Cookie `lark-slot` / `lark-reservation` posé ? Durée de la réservation (le message « réservé pendant … ») ?
 5. **Commande, jusqu'à la page de paiement exclue.** `/checkout/cart/next` puis `POST /checkout/v1/orders` (body). Ensuite `GET …/delivery/{cid}/slots` et `PUT …/slots/reservation`. **S'arrêter avant** `terms-of-services` et `payment/*`. Un reCAPTCHA apparaît-il (`/checkout/v1/configuration/recaptcha`) ?
 6. **Historique.** Que charge `/client/mes-commandes` (HTML ou JSON) ? Détail `AROM-…`. Existe-t-il une route « remettre la commande au panier » (action de tracking `reorder_details` vue dans la config) ?
-7. **Favoris.** `/client/mes-produits-preferes` : route JSON ou fragment, pagination ?
+7. **Favoris.** `/client/mes-produits-preferes` : page HTML + un fragment par catégorie différée, sans pagination
+   (relevé le 02/12/2026, voir § 9).
 8. **Listes.** `GET api /checkout/v1/customer/wishlists` : format.
 9. **Fidélité.** `GET api /checkout/v1/loyalty/cards` : solde de la cagnotte.
 10. **Durée de session.** `Max-Age` de `connect.sid`, `KEYCLOAK_IDENTITY`, `KEYCLOAK_SESSION`, `KEYCLOAK_REMEMBER_ME`, `AUTH_SESSION_ID`. Après expiration de `connect.sid`, `GET /auth/login/2F` reconnecte-t-il **sans mot de passe** grâce aux cookies Keycloak ?
@@ -316,8 +318,8 @@ Gravitee est publique, servie par la configuration du site : ne jamais la coder 
 
 | Besoin | Route | Format |
 |---|---|---|
-| Favoris (page) | `GET /client/mes-produits-preferes` | HTML |
-| Favoris par rayon | `GET /wishlist/ajax/category/{nodeId}?activeContexts&newFav` (ex. `n10`, `n12`, `n13`) | Fragment HTML avec les mêmes vignettes produit que la recherche : `parse_search` réutilisable |
+| Favoris (page) | `GET /client/mes-produits-preferes` | HTML (`ListsApi.frequent_products`, voir § 9) |
+| Favoris par rayon | `GET /wishlist/ajax/category/{nodeId}?activeContexts&newFav` (ex. `n10`, `n12`, `n1203`) | Fragment HTML avec les mêmes vignettes produit que la recherche, marquées `data-list="frequent_products"` (`parse_frequent_fragment`) |
 | Favoris (carrousels) | `GET /wishlist/fragment/carousel/cart`, `GET /wishlist/fragment/save-for-later` | Fragment HTML |
 | Ajouter à une liste (fenêtre) | `GET /wishlist/modal/add-to-list?productId=` avec `Accept: application/crest` et `X-Crest-Renderer: wishlist-renderer` (lu le 01/12, lecture seule) | Fragment HTML : `<form class="formAddToList" action="/wishlist/ajax/list-add-item/" method="POST">`, champs cachés `productId` et `wishlistId` (identifiant de la liste, le même que `data-list-id`) |
 | Ajouter à une liste (envoi) | `POST /wishlist/ajax/list-add-item/`, corps `application/x-www-form-urlencoded` `productId=…&wishlistId=…`, en-tête `X-Requested-With: XMLHttpRequest` (`ListsApi.add_product`) | **Déduit du formulaire, confirmé par l'essai réel du 01/12** (produit ajouté à la liste) ; le corps de la réponse n'est pas exploité. L'intégration tient tout 2xx pour un succès (corps ignoré), 401 pour une session perdue, ≥ 400 pour une erreur, et ne compte pas une redirection comme un succès. Messages d'erreur du site (`error-add`, `401` : connexion requise) dans `GET /wishlist/ajax/configuration` (JSON) |
@@ -395,6 +397,24 @@ aucune API produit JSON côté www.
   automatiquement au fur et à mesure de vos commandes. Commencer mes achats ») et **aucun**
   `.wishlist-list__container`. Ce marqueur positif distingue un compte sans favori d'une page dont la
   structure aurait changé.
+
+Relevé du 02/12/2026 sur un compte avec commandes (lecture seule) et usage par l'intégration (0.6.0,
+`ListsApi.frequent_products`, réglage « Mes produits préférés (automatique) ») :
+
+- `main.wishlist__content` contient plusieurs `div.wishlist-list__container[role=list]`. Les vignettes de la page
+  portent `data-list="frequent_products"` (même structure que la recherche : `data-id`,
+  `data-current-offer-id`) ; d'autres `article` sans ce `data-list` peuvent apparaître : ignorés.
+- Chaque autre catégorie : `<div class="js-favoriteLazy" data-category-id="n06">` (identifiants `n12`, `n1203`…).
+- La chaîne des contextes est lue **telle quelle** sur la page, dans l'attribut `data-x-cms-active-contexts` d'un
+  élément (inutile de la reconstruire depuis `/journey`), puis envoyée en **une** valeur `activeContexts`.
+- Catégorie : sans `activeContexts` → **400** « Bad request » ; sans les en-têtes crest → balises `<fragment src=…>`
+  non rendues (pas de nom de produit) : les trois en-têtes `Accept: application/crest`,
+  `X-Crest-Renderer: wishlist-renderer`, `X-Requested-With: XMLHttpRequest` sont obligatoires.
+- Ordre gardé par l'intégration : la page, puis chaque catégorie dans l'ordre de la page ; un produit vu deux fois
+  garde sa première place. Une lecture complète coûte **1 + n requêtes** (une douzaine sur un compte réel) : relue
+  toutes les 6 heures. Une catégorie en erreur fait échouer toute la lecture (les favoris d'avant sont gardés).
+- Catégories présentes sans l'attribut des contextes → structure changée (`SchemaChanged`). Page sans
+  `.wishlist__content` → idem. Compte sans commande → aucun produit, aucune requête de catégorie.
 
 ### Fidélité (Waaoh!)
 

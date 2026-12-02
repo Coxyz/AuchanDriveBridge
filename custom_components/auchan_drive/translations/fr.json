@@ -45,12 +45,12 @@
         "description": "Relie une liste de courses de Home Assistant aux favoris du compte Auchan : chaque article reçoit ses produits favoris correspondants.",
         "data": {
           "liste_courses": "Liste de courses",
-          "liste_favoris": "Liste Auchan des favoris",
+          "liste_favoris": "Source des favoris",
           "envoi_auto": "Envoyer les nouveaux articles automatiquement"
         },
         "data_description": {
           "liste_courses": "Liste de tâches où tu notes tes courses (facultative ; sans elle, rien n'est mis en correspondance).",
-          "liste_favoris": "Liste du compte Auchan dont les produits passent en premier (« Favoris » par défaut).",
+          "liste_favoris": "« Mes produits préférés » (liste automatique d'Auchan, tirée des commandes passées) ou une liste du compte Auchan dont les produits passent en premier (« Favoris » par défaut). En mode automatique, l'ajout aux favoris n'est pas proposé.",
           "envoi_auto": "Envoie au panier Auchan les nouveaux articles de la liste qui n'ont qu'un produit possible (comme ★). Les articles à plusieurs produits ou sans produit restent tels quels. Les articles déjà dans la liste à l'activation ne sont jamais envoyés."
         }
       }
@@ -63,6 +63,13 @@
       "listes_illisibles": "Les listes du compte Auchan n'ont pas pu être lues. Réessaie plus tard.",
       "session_expiree": "Session Auchan expirée : reconnecte-toi (Paramètres > Appareils et services), puis réessaie.",
       "bloque": "Auchan bloque les requêtes automatiques : ouvre auchan.fr dans ton navigateur, puis valide le problème « Auchan Drive » dans Paramètres > Réparations."
+    }
+  },
+  "selector": {
+    "liste_favoris": {
+      "options": {
+        "produits_preferes": "Mes produits préférés (automatique)"
+      }
     }
   },
   "exceptions": {
@@ -143,6 +150,9 @@
     },
     "echec_favori": {
       "message": "Le produit n'a pas pu être ajouté aux favoris Auchan. Réessaie plus tard."
+    },
+    "favoris_automatiques": {
+      "message": "Les favoris viennent de « Mes produits préférés », qu'Auchan tient lui-même : rien ne peut y être ajouté. Choisis une liste du compte dans les options d'Auchan Drive pour ajouter des favoris."
     }
   },
   "issues": {

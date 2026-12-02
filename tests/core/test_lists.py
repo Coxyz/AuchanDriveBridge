@@ -1,5 +1,6 @@
 """Listes de courses du compte : index, produits d'une liste (fixtures anonymisées) et `ListsApi` (respx)."""
 
+import re
 import urllib.parse
 
 import pytest
@@ -7,7 +8,12 @@ import respx
 
 from custom_components.auchan_drive.core.errors import ApiError, NotAuthenticated, SchemaChanged
 from custom_components.auchan_drive.core.models import Money, ShoppingList
-from custom_components.auchan_drive.core.parsing.lists import parse_list_products, parse_lists
+from custom_components.auchan_drive.core.parsing.lists import (
+    parse_frequent_fragment,
+    parse_frequent_page,
+    parse_list_products,
+    parse_lists,
+)
 from tests.fakes import make_http_client
 
 LISTE = "00000000-0000-4000-8000-000000000001"
@@ -128,3 +134,135 @@ def test_list_produits_redirige_vers_connexion(mock_site):
         hors_site.get("https://compte.auchan.fr/login").respond(200, text="<html>connexion</html>")
         with pytest.raises(NotAuthenticated):
             make_http_client().lists.products(LISTE)
+
+
+# --- « Mes produits préférés » (automatique, fixtures synthétiques) --------------------------------------------------
+
+P0 = "f71f5e6a-8ecd-4323-8c79-677b450d73e4"  # vignettes de list_favoris.html
+P1 = "01f44581-52d2-4206-99eb-b35eb6b28a4c"
+P2 = "253b8485-2938-49c0-bca3-b31f08d4243f"
+P3 = "1e52de00-1231-4544-833c-d06a5c88f64c"
+ZERO = "00000000-0000-0000-0000-000000000000"
+CONTEXTES = f"GROCERY--{ZERO}__PICK_UP,ONLINE,STORE--{ZERO}__PICK_UP__SELF"
+
+
+def test_frequent_page_produits_categories_et_contextes(load_fixture):
+    produits, categories, contextes = parse_frequent_page(load_fixture("frequent_page.html"))
+
+    # Seules les vignettes `frequent_products` : la suggestion sans `data-list` est ignorée.
+    assert [p.product_id for p in produits] == [P0, P1]
+    assert produits[0].offer_id == "a5e6fbfc-1393-56ab-9de1-621cbd70ccb5"
+    assert categories == ["n06", "n1203"]
+    assert contextes == CONTEXTES
+
+
+def test_frequent_page_vide(load_fixture):
+    assert parse_frequent_page(load_fixture("frequent_vide.html")) == ([], [], CONTEXTES)
+
+
+def test_frequent_page_inconnue_leve_schema_changed():
+    with pytest.raises(SchemaChanged):
+        parse_frequent_page("<html><body>autre chose</body></html>")
+
+
+def test_frequent_fragment(load_fixture):
+    assert [p.product_id for p in parse_frequent_fragment(load_fixture("frequent_category.html"))] == [P2, P3, P0]
+
+
+def test_frequent_fragment_sans_produit():
+    assert parse_frequent_fragment("<div></div>") == []
+
+
+def test_frequent_products_page_puis_categories(mock_site, load_fixture):
+    mock_site.get("/client/mes-produits-preferes").respond(200, text=load_fixture("frequent_page.html"))
+    n06 = mock_site.get("/wishlist/ajax/category/n06").respond(200, text=load_fixture("frequent_category.html"))
+    n1203 = mock_site.get("/wishlist/ajax/category/n1203").respond(
+        200,
+        text=(
+            '<article itemtype="http://schema.org/Product" data-id="p-n1203" data-list="frequent_products">'
+            '<p class="product-thumbnail__description">Pain</p></article>'
+        ),
+    )
+
+    produits = make_http_client().lists.frequent_products()
+
+    # Page d'abord, puis chaque catégorie dans l'ordre de la page ; doublons écartés (premier gardé).
+    assert [p.product_id for p in produits] == [P0, P1, P2, P3, "p-n1203"]
+    chemins = [c.request.url.path for c in mock_site.calls]
+    assert chemins == ["/client/mes-produits-preferes", "/wishlist/ajax/category/n06", "/wishlist/ajax/category/n1203"]
+    for route in (n06, n1203):
+        requete = route.calls.last.request
+        assert requete.headers["accept"] == "application/crest"
+        assert requete.headers["x-crest-renderer"] == "wishlist-renderer"
+        assert requete.headers["x-requested-with"] == "XMLHttpRequest"
+        assert urllib.parse.parse_qs(requete.url.query.decode()) == {"activeContexts": [CONTEXTES], "newFav": ["true"]}
+
+
+def test_frequent_products_page_vide_aucune_categorie(mock_site, load_fixture):
+    mock_site.get("/client/mes-produits-preferes").respond(200, text=load_fixture("frequent_vide.html"))
+
+    assert make_http_client().lists.frequent_products() == []
+    assert len(mock_site.calls) == 1
+
+
+def test_frequent_products_categories_sans_contextes(mock_site, load_fixture):
+    page = load_fixture("frequent_page.html").replace("data-x-cms-active-contexts", "data-autre")
+    mock_site.get("/client/mes-produits-preferes").respond(200, text=page)
+
+    with pytest.raises(SchemaChanged):
+        make_http_client().lists.frequent_products()
+    assert len(mock_site.calls) == 1
+
+
+def test_frequent_products_page_inconnue(mock_site):
+    mock_site.get("/client/mes-produits-preferes").respond(200, text="<html><body>autre chose</body></html>")
+
+    with pytest.raises(SchemaChanged):
+        make_http_client().lists.frequent_products()
+
+
+@pytest.mark.parametrize(("statut", "erreur"), [(401, NotAuthenticated), (400, ApiError), (500, ApiError)])
+def test_frequent_products_erreur_d_une_categorie(mock_site, load_fixture, statut, erreur):
+    mock_site.get("/client/mes-produits-preferes").respond(200, text=load_fixture("frequent_page.html"))
+    mock_site.get("/wishlist/ajax/category/n06").respond(statut, text="Bad request")
+
+    with pytest.raises(erreur):
+        make_http_client().lists.frequent_products()
+    assert len(mock_site.calls) == 2  # rien après la catégorie en erreur
+
+
+def test_frequent_products_categorie_encodee_dans_le_chemin(mock_site, load_fixture):
+    page = load_fixture("frequent_page.html").replace('data-category-id="n06"', 'data-category-id="../x?y"')
+    mock_site.get("/client/mes-produits-preferes").respond(200, text=page)
+    route = mock_site.get(url__regex=r"/wishlist/ajax/category/\.\.%2Fx%3Fy\?").respond(200, text="<div></div>")
+    mock_site.get("/wishlist/ajax/category/n1203").respond(200, text="<div></div>")
+
+    assert [p.product_id for p in make_http_client().lists.frequent_products()] == [P0, P1]
+    assert route.called
+
+
+def test_frequent_products_redirige_vers_connexion(mock_site):
+    mock_site.get("/client/mes-produits-preferes").respond(302, headers={"location": "https://compte.auchan.fr/login"})
+    with respx.mock(assert_all_called=True, assert_all_mocked=True) as hors_site:
+        hors_site.get("https://compte.auchan.fr/login").respond(200, text="<html>connexion</html>")
+        with pytest.raises(NotAuthenticated):
+            make_http_client().lists.frequent_products()
+
+
+@pytest.mark.parametrize("fichier", ["frequent_page.html", "frequent_category.html", "frequent_vide.html"])
+def test_fixtures_produits_preferes_synthetiques(load_fixture, fichier):
+    html = load_fixture(fichier)
+    assert "SYNTHÉTIQUE" in html
+    # Drive de l'en-tête (pages) : jamais celui du compte.
+    entete = re.findall(r'class="context-header__pos"[^>]*>([^<]*)<', html)
+    assert all(nom.strip() == "Auchan Drive Exemple" for nom in entete)
+    assert bool(entete) is fichier.endswith(("_page.html", "_vide.html"))
+    # Contextes du drive : identifiants nuls seulement.
+    for contextes in re.findall(r'data-x-cms-active-contexts="([^"]*)"', html):
+        assert contextes == CONTEXTES
+    assert "a-headerMenuBtn" not in html
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", html)
+    assert "apiKey" not in html
+    # Produits du catalogue public, repris de list_favoris.html (compte `dev`).
+    favoris = set(re.findall(r'data-id="([^"]*)"', load_fixture("list_favoris.html")))
+    assert set(re.findall(r'data-id="([^"]*)"', html)) <= favoris

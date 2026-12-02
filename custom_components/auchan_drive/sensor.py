@@ -68,7 +68,12 @@ def _ligne(line: CartLine, favoris: frozenset[str]) -> dict[str, Any]:
 def _attributs_panier(cart: Cart, runtime: AuchanRuntime) -> dict[str, Any]:
     """Détail du panier, dans son ordre : de quoi dessiner une carte (vignette, nom, quantité, prix, favori)."""
     favoris = frozenset(p.product_id for p in runtime.favoris)
-    return {"lignes": [_ligne(line, favoris) for line in cart.lines]}
+    return {
+        "lignes": [_ligne(line, favoris) for line in cart.lines],
+        # Une liste du compte sert de favoris : la carte peut proposer « ajouter aux favoris » (faux sans réglage
+        # et avec « Mes produits préférés », qu'Auchan tient lui-même).
+        "ajout_favori": runtime.ajout_favori,
+    }
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,8 +138,8 @@ async def async_setup_entry(
 class AuchanSensor(AuchanEntity[Cart | Loyalty | NextSlot | None], SensorEntity):
     entity_description: AuchanSensorDescription
     # Détail du panier (« Articles dans le panier ») : utile à l'affichage, trop gros et trop changeant pour
-    # l'historique. Seul ce capteur a un attribut `lignes`.
-    _unrecorded_attributes = frozenset({"lignes"})
+    # l'historique. Seul ce capteur a un attribut `lignes` (et `ajout_favori`, réglage de l'entrée, pas un état).
+    _unrecorded_attributes = frozenset({"lignes", "ajout_favori"})
 
     def __init__(self, coordinator: Any, entry: AuchanConfigEntry, description: AuchanSensorDescription) -> None:
         super().__init__(coordinator, entry, description)

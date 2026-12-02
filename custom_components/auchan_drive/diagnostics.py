@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
 
-from .const import CONF_COOKIES, CONF_USER_AGENT, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
+from .const import CONF_COOKIES, CONF_USER_AGENT, FAVORIS_AUTO, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -33,8 +33,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: AuchanC
             # Le type seulement : le message pourrait citer une réponse d'Auchan.
             "derniere_erreur": type(coordinator.last_exception).__name__ if coordinator.last_exception else None,
         }
+    # Source des favoris : « automatique » (« Mes produits préférés »), « liste » (liste du compte) ou None.
+    reglage = entry.options.get(OPT_FAVORITES_LIST)
+    source = None if not reglage else "automatique" if reglage == FAVORIS_AUTO else "liste"
     return {
         "etat": entry.state.value,
+        "source_favoris": source,
         "entree": async_redact_data(dict(entry.data), TO_REDACT),
         "options": async_redact_data(dict(entry.options), OPTIONS_TO_REDACT),
         "coordinateurs": coordinateurs,

@@ -14,9 +14,9 @@ L'adresse collée, le code et les données du compte ne sont jamais journalisés
 les cookies, le User-Agent et un pseudonyme du compte (`unique_id`, SHA-256 tronqué).
 
 Réglages (options) : liste de courses HA (entité `todo`, facultative ; elle doit savoir supprimer et modifier ses
-articles) et liste Auchan des favoris (parmi les listes du compte, lues à l'ouverture ; « Favoris » proposée d'office au
-premier réglage), envoi automatique des nouveaux articles qui n'ont qu'un produit possible (`envoi_auto`, désactivé
-par défaut). Un changement recharge l'entrée.
+articles), source des favoris (« Mes produits préférés » d'Auchan, automatique, ou une des listes du compte, lues à
+l'ouverture ; « Favoris » proposée d'office au premier réglage), envoi automatique des nouveaux articles qui n'ont
+qu'un produit possible (`envoi_auto`, désactivé par défaut). Un changement recharge l'entrée.
 """
 
 from __future__ import annotations
@@ -50,7 +50,15 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_ENVOI_AUTO, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
+from .const import (
+    CONF_COOKIES,
+    CONF_USER_AGENT,
+    DOMAIN,
+    FAVORIS_AUTO,
+    OPT_ENVOI_AUTO,
+    OPT_FAVORITES_LIST,
+    OPT_SHOPPING_LIST,
+)
 from .coordinator import shared_pacer
 from .core.auth import LoginError, LoginStart, account_fingerprint, finish_login, start_login
 from .core.errors import DataDomeChallenge, NetworkError
@@ -242,11 +250,17 @@ class AuchanDriveOptionsFlow(OptionsFlowWithReload):
         except HomeAssistantError as err:
             cle = err.translation_key
             return self.async_abort(reason=cle if cle in ("bloque", "session_expiree") else "listes_illisibles")
-        self._listes = [SelectOptionDict(value=liste.list_id, label=liste.name) for liste in listes]
+        # « Mes produits préférés » (automatique) en tête, puis les listes du compte. Le libellé du choix automatique
+        # vient des traductions (`selector.liste_favoris.options`) ; celui-ci ne sert que sans traduction.
+        self._listes = [
+            SelectOptionDict(value=FAVORIS_AUTO, label="Mes produits préférés (automatique)"),
+            *(SelectOptionDict(value=liste.list_id, label=liste.name) for liste in listes),
+        ]
 
-        # Liste réglée, si elle existe encore sur le compte ; sinon, au premier réglage seulement (pas de liste de
-        # courses encore), celle nommée « Favoris » : des favoris retirés exprès ne reviennent pas d'office.
-        ids = {liste.list_id for liste in listes}
+        # Réglage repris (choix automatique, ou liste qui existe encore sur le compte) ; sinon, au premier réglage
+        # seulement (pas de liste de courses encore), celle nommée « Favoris » : des favoris retirés exprès ne
+        # reviennent pas d'office.
+        ids = {FAVORIS_AUTO, *(liste.list_id for liste in listes)}
         favoris = entry.options.get(OPT_FAVORITES_LIST)
         if favoris not in ids:
             favoris = None
@@ -279,7 +293,9 @@ class AuchanDriveOptionsFlow(OptionsFlowWithReload):
             {
                 probatio.Optional(OPT_SHOPPING_LIST): EntitySelector(EntitySelectorConfig(domain="todo")),
                 probatio.Optional(OPT_FAVORITES_LIST): SelectSelector(
-                    SelectSelectorConfig(options=self._listes, mode=SelectSelectorMode.DROPDOWN)
+                    SelectSelectorConfig(
+                        options=self._listes, mode=SelectSelectorMode.DROPDOWN, translation_key=OPT_FAVORITES_LIST
+                    )
                 ),
                 probatio.Optional(OPT_ENVOI_AUTO): BooleanSelector(),
             }

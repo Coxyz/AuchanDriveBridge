@@ -45,12 +45,12 @@
         "description": "Link a Home Assistant shopping list to the Auchan account's favourites: each item gets its matching favourite products.",
         "data": {
           "liste_courses": "Shopping list",
-          "liste_favoris": "Auchan favourites list",
+          "liste_favoris": "Favourites source",
           "envoi_auto": "Send new items automatically"
         },
         "data_description": {
           "liste_courses": "To-do list where you write your groceries (optional; without it, nothing is matched).",
-          "liste_favoris": "List of the Auchan account whose products come first (« Favoris » by default).",
+          "liste_favoris": "« Mes produits préférés » (Auchan's automatic list, built from past orders) or a list of the Auchan account whose products come first (« Favoris » by default). In automatic mode, adding to favourites is not available.",
           "envoi_auto": "Sends to the Auchan cart the new items of the shopping list that have only one possible product (same as ★). Items with several products or none are left as they are. Items already on the list when this is turned on are never sent."
         }
       }
@@ -63,6 +63,13 @@
       "listes_illisibles": "The Auchan account's lists could not be read. Try again later.",
       "session_expiree": "The Auchan session has expired: sign in again (Settings > Devices & services), then retry.",
       "bloque": "Auchan is blocking automated requests: open auchan.fr in your browser, then submit the « Auchan Drive » issue in Settings > Repairs."
+    }
+  },
+  "selector": {
+    "liste_favoris": {
+      "options": {
+        "produits_preferes": "Mes produits préférés (automatic)"
+      }
     }
   },
   "exceptions": {
@@ -143,6 +150,9 @@
     },
     "echec_favori": {
       "message": "The product could not be added to the Auchan favourites. Try again later."
+    },
+    "favoris_automatiques": {
+      "message": "Favourites come from « Mes produits préférés », which Auchan manages itself: nothing can be added to it. Choose a list of the account in the Auchan Drive options to add favourites."
     }
   },
   "issues": {

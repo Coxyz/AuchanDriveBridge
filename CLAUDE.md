@@ -8,9 +8,12 @@ Version **0.3.x** (tags `v0.3.0`, `v0.3.1`) : réglages de l'entrée (liste de c
 capteur « Correspondances », action `envoyer`, champ `favori` dans `rechercher`, suivi du panier (coche / décoche),
 détection des commandes (vidage de la liste), logo dans `brand/` ; essai réel fait le 01/12/2026 (envoi d'un favori,
 coche puis décoche au retrait). Version **0.4.0** (tag `v0.4.0`) : action `ajouter_favori` et champ `favori` dans
-`lignes` (bouton « ☆ » de la carte personnelle) ; essai réel réussi le 01/12/2026. Version **0.5.0** (branche
-`feat/envoi-auto`, pas encore d'essai réel) : option `envoi_auto` (nouveaux articles `favori` envoyés seuls au panier,
-événement `auchan_drive_envoi_auto`).
+`lignes` (bouton « ☆ » de la carte personnelle) ; essai réel réussi le 01/12/2026. Version **0.5.0** (tag
+`v0.5.0`, pas encore d'essai réel) : option `envoi_auto` (nouveaux articles `favori` envoyés seuls au panier,
+événement `auchan_drive_envoi_auto`). Version **0.6.0** (branche `feat/produits-preferes`, pas encore d'essai réel) :
+source des favoris au choix, « Mes produits préférés » d'Auchan (automatique, `liste_favoris` = `produits_preferes`)
+**ou** une liste du compte, jamais les deux ; `ajouter_favori` refusé en automatique ; attribut `ajout_favori` du
+capteur `articles_panier` (la carte personnelle cache le « ☆ »).
 Statut : **la production est connectée au vrai compte de l'utilisateur depuis le 01/12/2026** (même drive qu'avant,
 mêmes noms d'entités) ; journaux debug de l'intégration encore actifs en production (suivi des déconnexions). Le POC
 (CLI, API FastAPI) a été supprimé : il reste dans l'historique git. Fusion dans `main`, push et tag : l'utilisateur les
@@ -66,6 +69,7 @@ les rapports et les messages de commit.
 | Listes de courses du compte | `GET /client/mes-listes-de-courses` (HTML : `data-list-id`, `data-list-name`) ; `GET /client/mes-listes-de-courses/<id>` : produits en vignettes `product-thumbnail` marquées `data-list="shopping_list_detail"` (même structure que la recherche) ; fixtures anonymisées `list_*.html` | ✅ (30/11, compte `dev`, lecture seule) |
 | Historique des commandes | `GET /client/mes-commandes?days=<n>` (HTML) : `li.t-orders__item` par commande, identifiant `AROM-<n>` (dans `data-fetch` ou le lien `/client/mes-commandes/AROM-<n>/<n>`), état `a-simplifiedState__label` (« Retirée », « Annulée » vus ; états en cours inconnus), date dans `p-order__reference` (« du <j> <mois> <aaaa> »), page vide `t-orders__empty` ; fixtures `orders_*.html` réduites et anonymisées (`orders_liste.html` tirée d'un vrai historique) | ✅ lecture seule ; **commande en cours non observée** |
 | Ajout à une liste du compte | `GET /wishlist/modal/add-to-list?productId=<id>` (crest `wishlist-renderer`) rend le formulaire `formAddToList` (`action="/wishlist/ajax/list-add-item/"`, champs cachés `productId`, `wishlistId`) ; l'intégration envoie `POST /wishlist/ajax/list-add-item/` en `x-www-form-urlencoded` + `X-Requested-With` (`ListsApi.add_product`) ; réponse inconnue : 2xx = succès | ✅ (01/12, essai réel depuis HA : produit ajouté à la liste) ; corps de la réponse non exploité |
+| « Mes produits préférés » (automatique) | `GET /client/mes-produits-preferes` (HTML) : vignettes `data-list="frequent_products"` dans `.wishlist__content`, catégories différées `div.js-favoriteLazy[data-category-id]`, contextes dans l'attribut `data-x-cms-active-contexts` ; puis par catégorie `GET /wishlist/ajax/category/<id>?activeContexts=<chaîne lue>&newFav=true` en crest `wishlist-renderer` (sans `activeContexts` → 400 ; sans crest → `<fragment>` non rendus) ; compte sans commande : texte `edito` seul ; fixtures `frequent_*.html` **synthétiques** | ✅ relevé lecture seule (02/12, compte avec commandes : une douzaine de requêtes par lecture) ; `ListsApi.frequent_products` pas encore essayé en réel |
 | Liste des créneaux | `GET /slot/days/21?orderUuid&consignmentId` : exige un **brouillon de commande** | ⚠ effet de bord, non utilisé |
 | Anti-bot | DataDome sur tout le site (`x-datadome: protected`) ; aucun blocage observé à faible volume | ✅ |
 
@@ -88,12 +92,14 @@ custom_components/auchan_drive/
                      requête jusqu'à la ré-auth ; cookies renouvelés réécrits dans l'entrée (sauf si la ré-auth
                      les a remplacés entre-temps) ; `shared_pacer` : un Pacer par domaine (entrée + flux) ;
                      panier 10 min (+ entretien toutes les 30 min, renouvelle si < 40 min), fidélité 6 h,
-                     créneau 30 min
+                     créneau 30 min ; `FavoritesCoordinator` : liste du compte (1 h) ou « Mes produits préférés »
+                     (`FAVORIS_AUTO`, `frequent_products`, 6 h) ; `runtime.ajout_favori` = une liste du compte réglée
   entity.py          entité de base (appareil « Auchan Drive <drive> », type service, translation_key)
   sensor.py          cagnotte, prochain_creneau, total_panier, articles_panier (somme des quantités) ;
                      articles_panier porte `lignes` (line_id, product_id, offer_id, nom, marque, conditionnement,
                      quantite, disponible, prix_unitaire, prix_total en €, image, favori) exclu de l'enregistreur
-                     (`_unrecorded_attributes`) ; `favori` = produit dans les favoris du coordinateur (faux s'ils sont
+                     (`_unrecorded_attributes`), avec `ajout_favori` (bool, non enregistré : liste du compte réglée,
+                     faux sans réglage ou en automatique) ; `favori` = produit dans les favoris du coordinateur (faux s'ils sont
                      inconnus), recalculé sans requête quand les favoris changent (le capteur écoute leur coordinateur)
   binary_sensor.py   session (connectivity, diagnostic ; off si la lecture du panier échoue ou si bloqué)
   todo.py            « Panier Auchan » : modifier « ×N » (≤ 12, ×0 retire), cocher / supprimer = retirer ;
@@ -107,8 +113,9 @@ custom_components/auchan_drive/
                      traduites, ré-auth, `bloque`), `verifier_disponible()`, `erreur_de_saisie()` ; pas de copie
   formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher`
   options (config_flow.py)  `AuchanDriveOptionsFlow` : `liste_courses` (entité `todo`, facultative, qui doit gérer
-                     suppression et modification), `liste_favoris` (liste du compte, « Favoris » proposée au premier
-                     réglage) et `envoi_auto` (booléen, clé posée seulement si activé) ; recharge l'entrée ; abandons traduits
+                     suppression et modification), `liste_favoris` (« Mes produits préférés (automatique) » en tête,
+                     valeur `produits_preferes`, libellé traduit `selector.liste_favoris` ; ou une liste du compte,
+                     « Favoris » proposée au premier réglage) et `envoi_auto` (booléen, clé posée seulement si activé) ; recharge l'entrée ; abandons traduits
   memoire.py         `Memoire` (`Store` par entrée) : `liens` {uid → produit, `coche_par_nous`}, `souvenirs` {libellé
                      normalisé → produit}, `commandes_vues`, `attente_commande`, `debut_fenetre`,
                      `dernier_panier_non_vide` (jour ; None si le dernier panier vu était vide), `liste_suivie`,
@@ -132,8 +139,8 @@ custom_components/auchan_drive/
   services.py (suite) action `envoyer` (corps dans `async_envoyer`, partagé avec l'envoi automatique ; `uid`, produit
                      facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;
                      article coché) ; `rechercher` met les favoris en tête (champ `favori`) ; `ajouter_favori`
-                     (`product_id` → liste de l'option `liste_favoris` ; non réglée → `aucune_liste_favoris` sans
-                     requête ; déjà favori → rien envoyé ; sinon `add_product` via `executer` (`echec_favori`), puis
+                     (`product_id` → liste de l'option `liste_favoris` ; non réglée → `aucune_liste_favoris`, automatique →
+                     `favoris_automatiques`, sans requête ; déjà favori → rien envoyé ; sinon `add_product` via `executer` (`echec_favori`), puis
                      une relecture du coordinateur des favoris)
   envoi_auto.py      option `envoi_auto` (`async_suivre_envoi_auto`, lancé au chargement si option + liste) : écoute la
                      liste et les favoris ; passage sous `runtime.envoi_auto_verrou` : sans base ou autre liste → base =
@@ -146,7 +153,8 @@ custom_components/auchan_drive/
                      désactivée au chargement → base oubliée
   brand/             `icon.png`, `icon@2x.png` (logo servi par HA)
   repairs.py         réparation DataDome : « Valider » retire l'option `blocked` et recharge l'entrée
-  diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte)
+  diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte) ; `source_favoris`
+                     (automatique / liste / None)
   strings.json, translations/fr.json, translations/en.json
   core/              cœur sans dépendance à HA (synchrone, httpx + BeautifulSoup) :
     transport.py     HttpTransport (cookies en mémoire, export/import), Pacer 0,8–1,5 s de la fin d'une
@@ -156,7 +164,7 @@ custom_components/auchan_drive/
     cart.py          CartApi (get, update groupé) ; cart_service.py : set_quantity (relit avant d'écrire)
     catalog.py       CatalogApi.search (`/recherche?text=`, suit les 301 vers une page rayon)
     lists.py         ListsApi (lists, products, add_product : POST formulaire, 2xx = succès, 401 → NotAuthenticated,
-                     ≥ 400 → ApiError, autre → SchemaChanged) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
+                     ≥ 400 → ApiError, autre → SchemaChanged ; frequent_products : page puis catégories, sans doublon) ; orders.py : OrdersApi.recent (jamais d'exception sur une page
                      inconnue : `OrderHistory(unknown=True)`) ; matching.py : normalize_label, candidates (pur)
     account.py       drive (/journey), fidélité, prochain créneau
     client.py        AuchanClient (façade) ; models.py, errors.py, limits.py (12 par ligne)
@@ -239,12 +247,15 @@ et 5. **Tout essai sur le site se fait avec ce compte**, jamais avec le vrai. La
    couper ensuite les journaux debug.
 3. **Durée de vie maximale de la session** : noter combien de jours la session tient avec l'entretien
    `force-refresh` avant de demander une ré-authentification.
-4. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
+4. **Essai réel de la 0.6.0** (« Mes produits préférés ») : la page et les catégories ne sont connues que par le
+   relevé du 02/12 (fixtures synthétiques) ; vérifier la lecture complète et le nombre de produits, puis cacher le
+   « ☆ » de la carte personnelle d'après `ajout_favori`.
+5. Plus tard : plafond de montant (300 €), détail d'une commande (`/customer/ajax/order`), liste complète des
    créneaux (brouillon de commande : action explicite seulement), `api.auchan.fr` (règle 6), serveur MCP.
 
-Écartés par l'utilisateur (01/12/2026) : notifications (une coupure se verra à l'usage), « Mes produits
-préférés » gérés par Auchan comme source de favoris (page vide ; on garde une liste du compte), ajout libre dans la liste
-« Panier Auchan » (la recherche de la carte et la liste de courses le couvrent).
+Écartés par l'utilisateur (01/12/2026) : notifications (une coupure se verra à l'usage), ajout libre dans la liste
+« Panier Auchan » (la recherche de la carte et la liste de courses le couvrent). « Mes produits préférés » comme source
+de favoris, d'abord écartée, a été retenue le 02/12/2026 (0.6.0), en alternative à une liste du compte.
 
 ## Historique
 
