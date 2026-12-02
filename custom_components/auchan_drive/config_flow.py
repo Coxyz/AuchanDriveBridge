@@ -15,7 +15,8 @@ les cookies, le User-Agent et un pseudonyme du compte (`unique_id`, SHA-256 tron
 
 Réglages (options) : liste de courses HA (entité `todo`, facultative ; elle doit savoir supprimer et modifier ses
 articles) et liste Auchan des favoris (parmi les listes du compte, lues à l'ouverture ; « Favoris » proposée d'office au
-premier réglage). Un changement recharge l'entrée.
+premier réglage), envoi automatique des nouveaux articles qui n'ont qu'un produit possible (`envoi_auto`, désactivé
+par défaut). Un changement recharge l'entrée.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_UNAVAILABLE
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     SelectOptionDict,
@@ -48,7 +50,7 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
+from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_ENVOI_AUTO, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
 from .coordinator import shared_pacer
 from .core.auth import LoginError, LoginStart, account_fingerprint, finish_login, start_login
 from .core.errors import DataDomeChallenge, NetworkError
@@ -223,10 +225,14 @@ class AuchanDriveOptionsFlow(OptionsFlowWithReload):
             if (liste := user_input.get(OPT_SHOPPING_LIST)) and not self._liste_modifiable(liste):
                 return self._formulaire(user_input, {OPT_SHOPPING_LIST: "liste_non_modifiable"})
             # Les autres options (blocage DataDome) sont gardées ; un champ vidé retire le réglage.
-            options = {k: v for k, v in entry.options.items() if k not in (OPT_SHOPPING_LIST, OPT_FAVORITES_LIST)}
+            reglages = (OPT_SHOPPING_LIST, OPT_FAVORITES_LIST, OPT_ENVOI_AUTO)
+            options = {k: v for k, v in entry.options.items() if k not in reglages}
             for cle in (OPT_SHOPPING_LIST, OPT_FAVORITES_LIST):
                 if user_input.get(cle):
                     options[cle] = user_input[cle]
+            # Envoi automatique : la clé n'est posée que s'il est activé (absente = désactivé).
+            if user_input.get(OPT_ENVOI_AUTO):
+                options[OPT_ENVOI_AUTO] = True
             return self.async_create_entry(data=options)
 
         if entry.state is not ConfigEntryState.LOADED:
@@ -248,7 +254,13 @@ class AuchanDriveOptionsFlow(OptionsFlowWithReload):
                 favoris = next(
                     (liste.list_id for liste in listes if liste.name.strip().casefold() == NOM_FAVORIS), None
                 )
-        return self._formulaire({OPT_SHOPPING_LIST: entry.options.get(OPT_SHOPPING_LIST), OPT_FAVORITES_LIST: favoris})
+        return self._formulaire(
+            {
+                OPT_SHOPPING_LIST: entry.options.get(OPT_SHOPPING_LIST),
+                OPT_FAVORITES_LIST: favoris,
+                OPT_ENVOI_AUTO: bool(entry.options.get(OPT_ENVOI_AUTO)),
+            }
+        )
 
     def _liste_modifiable(self, entity_id: str) -> bool:
         """La liste de courses doit savoir supprimer et modifier ses articles (suivi, commande passée).
@@ -269,6 +281,7 @@ class AuchanDriveOptionsFlow(OptionsFlowWithReload):
                 probatio.Optional(OPT_FAVORITES_LIST): SelectSelector(
                     SelectSelectorConfig(options=self._listes, mode=SelectSelectorMode.DROPDOWN)
                 ),
+                probatio.Optional(OPT_ENVOI_AUTO): BooleanSelector(),
             }
         )
         return self.async_show_form(

@@ -246,11 +246,24 @@ def _souvenir(product_id: str, offer_id: str, choisi: dict[str, Any] | None, lin
 
 
 async def _async_envoyer(call: ServiceCall) -> None:
-    """Article de la liste de courses → panier (quantité `max(actuelle, 1)`), lien et souvenir, article coché."""
+    """Action `envoyer` : produit donné (les deux identifiants), sinon celui que propose « Correspondances »."""
     hass = call.hass
     entry = _entree(hass, call)
+    await async_envoyer(hass, entry, call.data[ATTR_UID], call.data.get(ATTR_PRODUCT_ID), call.data.get(ATTR_OFFER_ID))
+
+
+async def async_envoyer(
+    hass: HomeAssistant,
+    entry: AuchanConfigEntry,
+    uid: str,
+    product_id: str | None = None,
+    offer_id: str | None = None,
+) -> None:
+    """Article de la liste de courses → panier (quantité `max(actuelle, 1)`), lien et souvenir, article coché.
+
+    Partagé par l'action `envoyer` et l'envoi automatique (`envoi_auto.py`) ; erreurs traduites (`HomeAssistantError`).
+    """
     runtime = entry.runtime_data
-    uid: str = call.data[ATTR_UID]
     liste: str | None = entry.options.get(OPT_SHOPPING_LIST)
     items = await async_lire_liste(hass, liste) if liste else None
     if items is None:
@@ -260,23 +273,26 @@ async def _async_envoyer(call: ServiceCall) -> None:
         raise erreur_de_saisie("article_introuvable")
     libelle = str(item.get("summary") or "")
 
-    choisi: dict[str, Any] | None
-    if ATTR_PRODUCT_ID in call.data:
-        product_id: str = call.data[ATTR_PRODUCT_ID]
-        offer_id: str = call.data[ATTR_OFFER_ID]
-        choisi = next((produit(p, favori=True) for p in runtime.favoris if p.product_id == product_id), None)
+    envoi: tuple[str, str, dict[str, Any] | None]
+    if product_id is not None and offer_id is not None:
+        envoi = (
+            product_id,
+            offer_id,
+            next((produit(p, favori=True) for p in runtime.favoris if p.product_id == product_id), None),
+        )
     else:
-        product_id, offer_id, choisi = _produit_a_envoyer(runtime, uid, item)
+        envoi = _produit_a_envoyer(runtime, uid, item)
+    pid, oid, choisi = envoi
     seller_id = runtime.store.seller_id if runtime.store else None
 
     def job(client: AuchanClient) -> UpdateResult:
         # Quantité cible `max(actuelle, 1)` : absent → 1 ; déjà au panier → rien d'écrit (pas de 2e ligne ni de
         # hausse). L'absence est vérifiée sur le panier relu par `set_quantity`, dans le même passage du verrou.
         try:
-            return set_quantity(client, product_id, offer_id, 1, seller_id=seller_id, expected=0)
+            return set_quantity(client, pid, oid, 1, seller_id=seller_id, expected=0)
         except CartChanged:
             cart = client.cart.get()
-            return UpdateResult(requested=1, cart=cart, line=cart.line_for(product_id))
+            return UpdateResult(requested=1, cart=cart, line=cart.line_for(pid))
 
     async with ecriture_ha(runtime):
         resultat = await executer(hass, entry, job, echec="echec_panier", relire_panier=True)
@@ -288,15 +304,15 @@ async def _async_envoyer(call: ServiceCall) -> None:
             fait = item.get("status") == FAIT
             ancien = memoire.liens.get(uid) or {}
             memoire.liens[uid] = {
-                "product_id": product_id,
-                "offer_id": offer_id,
+                "product_id": pid,
+                "offer_id": oid,
                 "libelle": libelle,
                 # Coché par nous maintenant, ou déjà avant ; un article coché à la main le reste (jamais décoché).
                 "coche_par_nous": not fait or bool(ancien.get("coche_par_nous")),
             }
             # Jamais de souvenir sous une clé vide (libellé sans mot) : le lien suffit.
             if cle := normalize_label(libelle):
-                memoire.souvenirs[cle] = _souvenir(product_id, offer_id, choisi, resultat.cart.line_for(product_id))
+                memoire.souvenirs[cle] = _souvenir(pid, oid, choisi, resultat.cart.line_for(pid))
             memoire.async_save()
             # Panier rendu par l'écriture : à la fin de l'action, capteurs et liste le montrent déjà.
             runtime.cart.async_set_updated_data(resultat.cart)

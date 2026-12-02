@@ -45,11 +45,13 @@
         "description": "Link a Home Assistant shopping list to the Auchan account's favourites: each item gets its matching favourite products.",
         "data": {
           "liste_courses": "Shopping list",
-          "liste_favoris": "Auchan favourites list"
+          "liste_favoris": "Auchan favourites list",
+          "envoi_auto": "Send new items automatically"
         },
         "data_description": {
           "liste_courses": "To-do list where you write your groceries (optional; without it, nothing is matched).",
-          "liste_favoris": "List of the Auchan account whose products come first (« Favoris » by default)."
+          "liste_favoris": "List of the Auchan account whose products come first (« Favoris » by default).",
+          "envoi_auto": "Sends to the Auchan cart the new items of the shopping list that have only one possible product (same as ★). Items with several products or none are left as they are. Items already on the list when this is turned on are never sent."
         }
       }
     },

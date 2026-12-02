@@ -16,6 +16,12 @@ OPT_BLOCKED: Final = "blocked"
 # Réglages de l'entrée (options) : liste de courses HA (entity_id `todo.*`) et liste Auchan des favoris (list_id).
 OPT_SHOPPING_LIST: Final = "liste_courses"
 OPT_FAVORITES_LIST: Final = "liste_favoris"
+# Envoi automatique au panier des nouveaux articles de la liste de courses qui n'ont qu'un produit possible (booléen,
+# absent = désactivé).
+OPT_ENVOI_AUTO: Final = "envoi_auto"
+# Plus de 5 articles nouveaux dans un même passage : aucun n'est envoyé (une dictée n'en ajoute qu'un ou deux ; au-delà,
+# c'est une synchronisation ou un import, pas une demande).
+ENVOI_AUTO_MAX_NOUVEAUX: Final = 5
 # Problème à réparer (issue registry) : `datadome_<entry_id>`.
 ISSUE_DATADOME: Final = "datadome"
 

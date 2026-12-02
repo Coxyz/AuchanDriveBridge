@@ -105,6 +105,7 @@ liste quand tu as commandé sur le site. Tout ce qui suit est inactif tant qu'au
 |---|---|
 | **Liste de courses** | L'entité `todo` où tu notes tes courses. Facultative : sans elle, rien de cette section n'est actif. Vide le champ pour la retirer. Elle doit savoir **supprimer et modifier** ses articles (sinon elle est refusée). |
 | **Liste Auchan des favoris** | Une des listes de ton compte Auchan (page « Mes listes de courses » du site), dont les produits passent en premier. « Favoris » proposée au premier réglage si elle existe. |
+| **Envoyer les nouveaux articles automatiquement** | Désactivé par défaut. Envoie au panier les nouveaux articles de la liste qui n'ont qu'un produit possible (voir « Envoi automatique »). |
 
 Les réglages sont lus à l'ouverture du formulaire (une requête vers Auchan pour lister tes listes) ; l'entrée se
 recharge ensuite d'elle-même. Les favoris sont relus toutes les heures.
@@ -172,6 +173,39 @@ commande est reconnue de la même façon, et les articles du nouveau panier rest
 
 L'intégration ne passe jamais la commande : elle ne fait que constater qu'elle existe.
 
+### Envoi automatique
+
+Avec le réglage **Envoyer les nouveaux articles automatiquement**, un article **ajouté** à la liste de courses (à la
+main, à la voix par un assistant, par une synchronisation…) part tout seul au panier **s'il n'a qu'un produit
+possible** (état `favori` du capteur), exactement comme `auchan_drive.envoyer` avec `uid` seul : quantité
+`max(actuelle, 1)`, lien, souvenir, article coché. Un article à plusieurs produits (`choix`) ou sans produit (`aucun`)
+n'est pas touché : il garde ses boutons habituels.
+
+- À l'activation (ou si la liste de courses réglée change), les articles **déjà présents** forment la base : ils ne
+  sont **jamais** envoyés. Seuls les articles à faire apparus ensuite comptent, y compris ceux ajoutés pendant un arrêt
+  de Home Assistant (traités au chargement). La base est gardée sur le disque ; désactiver le réglage l'oublie.
+- Chaque nouvel article est traité **une seule fois** : un article en `choix` ou `aucun` à son arrivée n'est jamais
+  envoyé plus tard, même s'il n'a plus qu'un produit possible ensuite.
+- Rien n'est envoyé (et rien n'est marqué vu, ce sera réessayé au changement suivant de la liste) si Auchan bloque
+  les requêtes, si la session est perdue ou si les favoris n'ont pas encore pu être lus.
+- **Plus de 5 nouveaux articles d'un coup** (synchronisation, import : une dictée n'en ajoute qu'un ou deux) :
+  **aucun** n'est envoyé ; ils sont marqués vus et l'événement porte `resultat: ignore`.
+- Un article qui revient avec un **nouvel identifiant** (liste resynchronisée) n'est pas un ajout : si son libellé est
+  celui d'un article à faire déjà présent au passage précédent, il est reconnu et rien n'est envoyé. Un article au même
+  libellé qu'un article coché ou retiré auparavant est, lui, bien traité comme nouveau.
+- Un envoi refusé (produit indisponible, erreur d'Auchan) est journalisé ; l'article reste à faire et n'est pas renvoyé.
+
+Pour chaque nouvel article traité, l'événement **`auchan_drive_envoi_auto`** est émis (sans aucune donnée du compte),
+pour tes automatisations :
+
+```yaml
+event_type: auchan_drive_envoi_auto
+data:
+  uid: "…"            # identifiant de l'article dans la liste todo
+  libelle: "Du pain"
+  resultat: envoye    # envoye | choix | aucun | echec | ignore
+```
+
 ### Exemples
 
 Carte native de Home Assistant (le point sur chaque article) ; remplace l'entité par celle de ton drive :
@@ -187,7 +221,9 @@ content: >-
 Script à lancer **à la main** (bouton d'une carte, par exemple) : envoie au panier chaque article qui a un favori sûr.
 
 > ⚠ Ne le lance pas depuis une automatisation déclenchée par la liste ou le capteur : chaque article ajouté à la liste
-> (par toi ou par quelqu'un qui la partage) partirait tout seul au panier, sans que tu aies vu le produit choisi.
+> (par toi ou par quelqu'un qui la partage) partirait tout seul au panier, sans que tu aies vu le produit choisi. Pour
+> un envoi automatique, utilise plutôt le réglage « Envoyer les nouveaux articles automatiquement » (garde-fous
+> ci-dessus).
 
 ```yaml
 script:

@@ -8,7 +8,9 @@ Version **0.3.x** (tags `v0.3.0`, `v0.3.1`) : réglages de l'entrée (liste de c
 capteur « Correspondances », action `envoyer`, champ `favori` dans `rechercher`, suivi du panier (coche / décoche),
 détection des commandes (vidage de la liste), logo dans `brand/` ; essai réel fait le 01/12/2026 (envoi d'un favori,
 coche puis décoche au retrait). Version **0.4.0** (tag `v0.4.0`) : action `ajouter_favori` et champ `favori` dans
-`lignes` (bouton « ☆ » de la carte personnelle) ; essai réel réussi le 01/12/2026.
+`lignes` (bouton « ☆ » de la carte personnelle) ; essai réel réussi le 01/12/2026. Version **0.5.0** (branche
+`feat/envoi-auto`, pas encore d'essai réel) : option `envoi_auto` (nouveaux articles `favori` envoyés seuls au panier,
+événement `auchan_drive_envoi_auto`).
 Statut : **la production est connectée au vrai compte de l'utilisateur depuis le 01/12/2026** (même drive qu'avant,
 mêmes noms d'entités) ; journaux debug de l'intégration encore actifs en production (suivi des déconnexions). Le POC
 (CLI, API FastAPI) a été supprimé : il reste dans l'historique git. Fusion dans `main`, push et tag : l'utilisateur les
@@ -105,11 +107,13 @@ custom_components/auchan_drive/
                      traduites, ré-auth, `bloque`), `verifier_disponible()`, `erreur_de_saisie()` ; pas de copie
   formats.py         prix en € et vignette d'image (`?width=160&format=jpg`), communs à `lignes` et `rechercher`
   options (config_flow.py)  `AuchanDriveOptionsFlow` : `liste_courses` (entité `todo`, facultative, qui doit gérer
-                     suppression et modification) et `liste_favoris` (liste du compte, « Favoris » proposée au premier
-                     réglage) ; recharge l'entrée ; abandons traduits
+                     suppression et modification), `liste_favoris` (liste du compte, « Favoris » proposée au premier
+                     réglage) et `envoi_auto` (booléen, clé posée seulement si activé) ; recharge l'entrée ; abandons traduits
   memoire.py         `Memoire` (`Store` par entrée) : `liens` {uid → produit, `coche_par_nous`}, `souvenirs` {libellé
                      normalisé → produit}, `commandes_vues`, `attente_commande`, `debut_fenetre`,
-                     `dernier_panier_non_vide` (jour ; None si le dernier panier vu était vide), `liste_suivie` ; `async_save`
+                     `dernier_panier_non_vide` (jour ; None si le dernier panier vu était vide), `liste_suivie`,
+                     `articles_vus` (uid → libellé normalisé, vus par l'envoi automatique, None sans base ; ancienne
+                     forme liste migrée) + `liste_articles_vus` + `libelles_precedents` ; `async_save`
                      différé ; écrite puis fermée au déchargement (après le verrou, sous `suivi_verrou`)
   correspondances.py `calculer()` pur : état `panier` / `favori` / `choix` / `aucun` par article ; `favori` seulement
                      s'il n'y a qu'un produit envoyable possible (un seul favori candidat, ou aucun et un souvenir) ;
@@ -125,11 +129,21 @@ custom_components/auchan_drive/
                      commande → souvenir du libellé oublié s'il désigne ce produit (gardé si commandé) ; au plus une
                      lecture par mise à jour du panier ; `ecriture_ha` (coordinator) distingue les écritures de HA
   sensor.py (suite)  capteur `correspondances` (attribut `articles` non enregistré), recalculé sans requête Auchan
-  services.py (suite) action `envoyer` (`uid`, produit facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;
+  services.py (suite) action `envoyer` (corps dans `async_envoyer`, partagé avec l'envoi automatique ; `uid`, produit
+                     facultatif ; quantité max(actuelle, 1) ; lien + souvenir ;
                      article coché) ; `rechercher` met les favoris en tête (champ `favori`) ; `ajouter_favori`
                      (`product_id` → liste de l'option `liste_favoris` ; non réglée → `aucune_liste_favoris` sans
                      requête ; déjà favori → rien envoyé ; sinon `add_product` via `executer` (`echec_favori`), puis
                      une relecture du coordinateur des favoris)
+  envoi_auto.py      option `envoi_auto` (`async_suivre_envoi_auto`, lancé au chargement si option + liste) : écoute la
+                     liste et les favoris ; passage sous `runtime.envoi_auto_verrou` : sans base ou autre liste → base =
+                     tous les uid, rien d'envoyé ; sinon uid inconnus `needs_action` dont le libellé n'était pas à faire au
+                     passage précédent (sinon : ré-identifié, vu sans envoi) → vus (écrits) PUIS, si `favori`,
+                     `services.async_envoyer` (le code de l'action `envoyer`) ; plus de 5 nouveaux → aucun envoi,
+                     `ignore` ; bloqué, session
+                     perdue ou favoris jamais lus → rien, rien de marqué vu ; échec journalisé (type), article vu ;
+                     événement `auchan_drive_envoi_auto` {uid, libelle, resultat envoye|choix|aucun|echec|ignore} ; option
+                     désactivée au chargement → base oubliée
   brand/             `icon.png`, `icon@2x.png` (logo servi par HA)
   repairs.py         réparation DataDome : « Valider » retire l'option `blocked` et recharge l'entrée
   diagnostics.py     diagnostics masqués (aucun cookie, aucune donnée du compte)

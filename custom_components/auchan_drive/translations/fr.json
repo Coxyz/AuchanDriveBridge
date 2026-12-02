@@ -45,11 +45,13 @@
         "description": "Relie une liste de courses de Home Assistant aux favoris du compte Auchan : chaque article reçoit ses produits favoris correspondants.",
         "data": {
           "liste_courses": "Liste de courses",
-          "liste_favoris": "Liste Auchan des favoris"
+          "liste_favoris": "Liste Auchan des favoris",
+          "envoi_auto": "Envoyer les nouveaux articles automatiquement"
         },
         "data_description": {
           "liste_courses": "Liste de tâches où tu notes tes courses (facultative ; sans elle, rien n'est mis en correspondance).",
-          "liste_favoris": "Liste du compte Auchan dont les produits passent en premier (« Favoris » par défaut)."
+          "liste_favoris": "Liste du compte Auchan dont les produits passent en premier (« Favoris » par défaut).",
+          "envoi_auto": "Envoie au panier Auchan les nouveaux articles de la liste qui n'ont qu'un produit possible (comme ★). Les articles à plusieurs produits ou sans produit restent tels quels. Les articles déjà dans la liste à l'activation ne sont jamais envoyés."
         }
       }
     },

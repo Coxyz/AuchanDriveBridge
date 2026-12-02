@@ -109,6 +109,8 @@ class AuchanRuntime:
     ecritures_ha: int = 0
     # Suivi de la liste de courses (`suivi.py`, action `envoyer`) : un passage à la fois, dans l'ordre.
     suivi_verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Envoi automatique (`envoi_auto.py`) : un passage à la fois ; chaque envoi passe ensuite par `run()` (verrou).
+    envoi_auto_verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @property
     def coordinators(self) -> tuple[DataUpdateCoordinator[Any], ...]:

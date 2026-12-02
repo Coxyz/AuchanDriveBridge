@@ -11,7 +11,12 @@
   panier vu était vide. Écrit seulement quand le panier passe de vide à non vide (ou l'inverse), ou change de jour :
   il survit à une session perdue, un redémarrage ou un rechargement ;
 - `liste_suivie` : entité `todo` de la liste de courses suivie au dernier chargement (l'attente d'une commande n'est
-  posée au chargement que pour la même liste).
+  posée au chargement que pour la même liste) ;
+- `articles_vus` : uid des articles de la liste de courses déjà vus par l'envoi automatique (option `envoi_auto`) →
+  libellé normalisé (vide s'il est inconnu : ancienne forme, une liste d'uid), None sans base (option désactivée) ;
+  `liste_articles_vus` : la liste de courses de cette base (autre liste → nouvelle base, rien d'envoyé) ;
+  `libelles_precedents` : libellés normalisés des articles à faire au passage précédent (un uid inconnu dont le
+  libellé y figure est le même article ré-identifié, pas un nouvel article), None tant qu'aucun passage ne les a notés.
 
 Écrite par l'action `envoyer` et le suivi du panier (`suivi.py`) : `async_save()` (différé d'une seconde) puis
 `async_notifier()`. Une fois écrite au déchargement, la mémoire est fermée : l'ancienne instance n'écrit plus rien.
@@ -39,6 +44,16 @@ def cle_de_stockage(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}"
 
 
+def table_des_vus(valeur: Any) -> dict[str, str] | None:
+    """`articles_vus` lu du disque : table uid → libellé normalisé ; ancienne forme (liste d'uid) → libellés inconnus
+    (vides) ; autre chose → None (pas de base)."""
+    if isinstance(valeur, dict):
+        return {str(uid): libelle if isinstance(libelle, str) else "" for uid, libelle in valeur.items()}
+    if isinstance(valeur, list):
+        return {str(uid): "" for uid in valeur}
+    return None
+
+
 class Memoire:
     """Mémoire d'une entrée ; les auditeurs (`async_add_listener`) sont prévenus par `async_notifier()`."""
 
@@ -52,6 +67,9 @@ class Memoire:
         self.debut_fenetre: str | None = None
         self.dernier_panier_non_vide: str | None = None
         self.liste_suivie: str | None = None
+        self.articles_vus: dict[str, str] | None = None
+        self.liste_articles_vus: str | None = None
+        self.libelles_precedents: list[str] | None = None
         self._modifiee = False
         self._fermee = False
 
@@ -74,6 +92,11 @@ class Memoire:
             self.dernier_panier_non_vide = jour
         if isinstance(suivie := donnees.get("liste_suivie"), str):
             self.liste_suivie = suivie
+        self.articles_vus = table_des_vus(donnees.get("articles_vus"))
+        if isinstance(liste_vus := donnees.get("liste_articles_vus"), str):
+            self.liste_articles_vus = liste_vus
+        if isinstance(precedents := donnees.get("libelles_precedents"), list):
+            self.libelles_precedents = [str(libelle) for libelle in precedents]
 
     def _donnees(self) -> dict[str, Any]:
         return {
@@ -84,6 +107,9 @@ class Memoire:
             "debut_fenetre": self.debut_fenetre,
             "dernier_panier_non_vide": self.dernier_panier_non_vide,
             "liste_suivie": self.liste_suivie,
+            "articles_vus": self.articles_vus,
+            "liste_articles_vus": self.liste_articles_vus,
+            "libelles_precedents": self.libelles_precedents,
         }
 
     @callback

@@ -11,7 +11,12 @@ from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.auchan_drive.const import FAVORITES_INTERVAL, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
+from custom_components.auchan_drive.const import (
+    FAVORITES_INTERVAL,
+    OPT_ENVOI_AUTO,
+    OPT_FAVORITES_LIST,
+    OPT_SHOPPING_LIST,
+)
 from custom_components.auchan_drive.core.errors import NetworkError, NotAuthenticated
 from custom_components.auchan_drive.core.models import ShoppingList
 
@@ -227,7 +232,9 @@ def test_traductions_des_reglages(fichier):
     traductions = json.loads((racine / fichier).read_text(encoding="utf-8"))
 
     etape = traductions["options"]["step"]["init"]
-    assert set(etape["data"]) == set(etape["data_description"]) == {OPT_SHOPPING_LIST, OPT_FAVORITES_LIST}
+    assert (
+        set(etape["data"]) == set(etape["data_description"]) == {OPT_SHOPPING_LIST, OPT_FAVORITES_LIST, OPT_ENVOI_AUTO}
+    )
     assert {"entree_non_chargee", "listes_illisibles", "session_expiree", "bloque"} <= set(
         traductions["options"]["abort"]
     )

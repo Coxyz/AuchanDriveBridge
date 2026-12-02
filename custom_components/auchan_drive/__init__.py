@@ -8,7 +8,15 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers import config_validation as cv
 
-from .const import CONF_COOKIES, CONF_USER_AGENT, DOMAIN, OPT_BLOCKED, OPT_FAVORITES_LIST, OPT_SHOPPING_LIST
+from .const import (
+    CONF_COOKIES,
+    CONF_USER_AGENT,
+    DOMAIN,
+    OPT_BLOCKED,
+    OPT_ENVOI_AUTO,
+    OPT_FAVORITES_LIST,
+    OPT_SHOPPING_LIST,
+)
 from .core.client import AuchanClient
 from .core.transport import DEFAULT_UA, HttpTransport
 
@@ -60,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bo
         run,
         shared_pacer,
     )
+    from .envoi_auto import async_suivre_envoi_auto, oublier_la_base
     from .memoire import Memoire
     from .suivi import async_suivre, preparer_au_chargement
 
@@ -120,6 +129,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AuchanConfigEntry) -> bo
                 await _async_lire_la_base_des_commandes(hass, entry)
             # Suivi de la liste de courses et détection des commandes, à chaque mise à jour du panier.
             entry.async_on_unload(async_suivre(hass, entry))
+        if entry.options.get(OPT_SHOPPING_LIST) and entry.options.get(OPT_ENVOI_AUTO):
+            # Envoi automatique des nouveaux articles `favori` ; premier passage (base ou articles ajoutés pendant
+            # l'arrêt) en tâche de fond.
+            entry.async_on_unload(async_suivre_envoi_auto(hass, entry))
+        elif oublier_la_base(runtime.memoire):
+            runtime.memoire.async_save()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         loaded = True
     except ConfigEntryNotReady:
